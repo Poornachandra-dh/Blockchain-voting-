@@ -123,6 +123,33 @@ docker exec aegis_cli /bin/bash /opt/gopath/src/github.com/hyperledger/fabric/pe
 
 ---
 
+### Live Fabric benchmark
+
+Run the benchmark from the repository root after the three peers have joined
+`votingchannel` and `voting_cc` v2.4 is committed. For a **new channel** with no
+chaincode definition, deploy v2.4 at sequence 1:
+
+```bash
+docker exec -e CC_SEQUENCE=1 aegis_cli /bin/bash /opt/gopath/src/github.com/hyperledger/fabric/peer/scripts/deploy_chaincode.sh
+```
+
+Skip deployment if v2.4 is already committed. For an upgrade, set
+`CC_SEQUENCE` to one more than the current committed sequence. The benchmark
+creates a new election each run.
+
+With the backend requirements installed in the active Python environment,
+run the live integration tests and capture the benchmark in a separate file:
+
+```bash
+(cd backend && python -m pytest -q tests/test_fabric_consortium_live.py)
+PYTHONPATH=backend FABRIC_BENCHMARK_OUTPUT=fabric_live_local.json \
+  python backend/benchmarks/fabric_live_benchmark.py
+```
+
+The JSON includes raw ballot latencies and the queried Fabric tally. The suite
+fails if the ledger reports a different ballot count, root, or tally from the
+benchmark workload.
+
 ### 2. Application Tier Execution (Backend & Frontend)
 
 #### Option A: One-Click Launch (Recommended for macOS)
