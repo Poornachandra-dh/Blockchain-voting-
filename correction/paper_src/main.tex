@@ -132,14 +132,14 @@ The tally service multiplies the ciphertexts for each candidate and decrypts the
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.69\textwidth]{fig1-architecture.png}
+\includegraphics[width=0.65\textwidth]{fig1-architecture.png}
 \caption{Seven-tier architecture on a permissioned Fabric consortium. Both the gateway (Tier~2) and the Go chaincode \texttt{voting\_cc} v2.4 (Tier~4) verify Ed25519 credentials, DLEQ binding $\pi_{\mathrm{bind}}$, and algebraic CDS94 $\pi_{\mathrm{sel}}$, while Tier~4 atomically enforces nullifier uniqueness.}
 \label{fig:arch}
 \end{figure*}
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.65\textwidth]{fig2-sequence.png}
+\includegraphics[width=0.62\textwidth]{fig2-sequence.png}
 \caption{Protocol sequence from registration to verification. In Phase~3 both the gateway and the Go chaincode (\texttt{CastBallot}) verify Ed25519 credentials, DLEQ $\pi_{\mathrm{bind}}$, and algebraic CDS94 $\pi_{\mathrm{sel}}$ alongside atomic nullifier uniqueness; Phase~5 commits the tally and Merkle root on-chain via \texttt{FinalizeTally}.}
 \label{fig:seq}
 \end{figure*}
@@ -191,7 +191,7 @@ We ran the initial Python microbenchmarks on an eight-core Apple M-series host w
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.90\textwidth]{fig4-benchmarks.png}
+\includegraphics[width=0.86\textwidth]{fig4-benchmarks.png}
 \caption{System measurements. (a) Paillier aggregation and decryption time for $K=1$. (b) Fabric confirmation latency pooled over three trials with an eight-worker cap. Boxes show the middle 50\% and median, whiskers use the 1.5-IQR rule, circles denote outliers, and diamonds mark P95.}
 \label{fig:bench}
 \end{figure*}
@@ -269,11 +269,16 @@ $C$ & TPS range & Mean (ms) & P50 (ms) & P95 (ms) & Errors\\
 \subsection{Throughput and Latency}
 We ran three trials on Fabric~2.5 with \texttt{voting\_cc} v2.4 and at most eight workers. Each trial committed 115 timed ballots plus one initial ballot. Every timed submission succeeded. Table~\ref{tab:tput} gives the throughput range across trials and latency statistics pooled by batch size. At batch size 50, the 150 confirmation samples yielded a P95 of 2525.27~ms.
 
+Median confirmation time stayed near 2.4~s for batch sizes 10, 25, and 50, but P95 ranged from 2.41 to 2.55~s (Fig.~\ref{fig:bench}(b)). The eight-worker cap means the largest batch includes queued submissions.
+
 \subsection{Tally Verification}
 All three live integration tests passed in 19.89~seconds. In the end-to-end test, the gateway rejected an ineligible account and issued one credential in response to two competing requests. A fresh issuer process returned the same credential on retry. After an encrypted ballot was committed and tallied, a separate verifier queried a Fabric peer and checked the totals against the recomputed aggregate. In additional tests with generated records, the verifier accepted a correct tally and rejected missing or duplicated ballots, a modified ciphertext, an incorrect total, and an invalid proof.
 
 \section{Limitations and Availability}
 A synthetic electoral roll let us test eligibility checks and durable issuance without enrolling real voters. The throughput measurements start with prepared credentials. All three decryption shares reside in one backend process, and the issuer can link credentials to the public keys in ballot proofs. The verifier checks ballot proofs and recomputes the aggregate using records supplied by a selected peer. It depends on that peer for a complete ballot set. The one-host, one-orderer setup limits what the results show about availability and scale. The repository contains the implementation and raw measurements.\footnote{\url{https://github.com/Poornachandra-dh/Blockchain-voting-}}
+
+\subsection{Reproducing the Evaluation}
+The operational guide lists the commands for rerunning the live tests and measurements. Each throughput trial starts a fresh election and prepares its ballots before timing begins. The archived JSON files contain per-ballot latencies and batch durations for regenerating Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b). Credential-binding timings are reported separately from Fabric confirmation.
 
 \section{Conclusion}\label{sec:concl}
 We implemented credential issuance, encrypted ballot validation, and aggregate tallying on a permissioned Fabric network. Binding the nullifier to the certified key gives chaincode a consistent way to reject duplicate submissions. A separate verifier can check the tally against the ballots it receives from a Fabric peer. Across three live trials the system committed 348 ballots and reached 3.00--3.02 transactions per second at batch size 50. Future work will address real-world eligibility proofing, issuer unlinkability, independent key custody, and verification from authenticated block history.
@@ -281,7 +286,6 @@ We implemented credential issuance, encrypted ballot validation, and aggregate t
 \section*{Acknowledgment}
 We thank Dr.\ T.\ S.\ Prabhakar, Associate Professor and Head, Dept.\ of Information Science and Engineering, P.E.S. College of Engineering, Mandya, for his guidance.
 
-\IEEEtriggeratref{6}
 \begin{thebibliography}{00}
 \bibitem{mwansa} P. Mwansa and B. Kabaso, ``Improving election integrity: Blockchain and Byzantine generals problem theory in vote systems,'' \textit{Electronics}, vol.~13, no.~10, p.~1853, 2024. [Online]. Available: https://doi.org/10.3390/electronics13101853
 \bibitem{jung} Y.-N. Jung, S.-B. Cho, S.-H. Yun, and H.-J. Seo, ``Anonymous e-voting on Hyperledger Fabric: Practical mitigation of the verification paradox and coercion resistance,'' \textit{Applied Sciences}, vol.~16, no.~14, p.~6953, 2026. [Online]. Available: https://doi.org/10.3390/app16146953
