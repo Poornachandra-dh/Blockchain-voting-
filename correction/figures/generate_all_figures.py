@@ -116,7 +116,7 @@ def make_fig1():
               COLORS["tier3"], COLORS["border3"])
 
     draw_tier(y_pos[3], 4, "Chaincode\nExecution",
-              [("voting_cc:2.1", "Go Smart Contract"),
+              [("voting_cc:2.4", "Go Smart Contract"),
                ("On-Chain Verification", "Ed25519 + DLEQ + CDS94"),
                ("Ballot & Tally State", "MVCC-Free + FinalizeTally"),
                ("Endorsement Policy", "OutOf(2, Org1–Org3)")],
@@ -281,7 +281,7 @@ def make_fig3():
          "2048-bit Paillier Encryption\n+ Blinded Credential Air-Gap",
          "Semantic Security\n(IND-CPA under DCR)"),
         ("T4: Key Compromise", "Single authority decrypts\nballots during voting",
-         "Shamir (2,3) Sharing over 𝔽_P\nacross 3 Sovereign Organisations",
+         "Shamir (2,3) Sharing over 𝔽_P\nacross 3 authority objects in one process",
          "No single party holds key\n(while voting is open)"),
         ("T5: Tally Manipulation", "Alter vote counts during\ntally aggregation",
          "Homomorphic Aggregation + Tally ZKP\n+ FinalizeTally + 6-Point Audit",
@@ -340,10 +340,10 @@ def make_fig3():
                                 boxstyle="round,pad=0.06", linewidth=1.6,
                                 edgecolor=C["purple"], facecolor=C["purple_bg"], zorder=3))
     ax.text(8.0, 0.56,
-            "Adversary Model: Active adversary across 3 sovereign organisations  |  "
+            "Adversary Model: Three organisation roles on one host  |  "
             "One honest-but-curious or malicious org  |  "
             "Network eavesdroppers on gRPC/HTTP  |  "
-            "2-of-3 threshold for state & key",
+            "2-of-3 Fabric endorsement",
             fontsize=7.9, fontweight="bold", color=C["purple"],
             ha="center", va="center", zorder=4)
 
