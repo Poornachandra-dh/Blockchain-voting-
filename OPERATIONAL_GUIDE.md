@@ -150,6 +150,28 @@ The JSON includes raw ballot latencies and the queried Fabric tally. The suite
 fails if the ledger reports a different ballot count, root, or tally from the
 benchmark workload.
 
+### Verify a published tally from Fabric
+
+After finalizing an election through the application with Fabric online, save
+the JSON response from the public `/api/v1/tally/<election_id>/results` endpoint.
+Run the verifier from the repository root with the backend dependencies
+installed:
+
+```bash
+PYTHONPATH=backend python -m app.verify_fabric_tally <election_id> tally-results.json
+```
+
+Use `--cli-container <container>` to select a Fabric CLI container configured for
+a peer you trust. The verifier reads the finalized metadata and ballot records
+from that peer, verifies each ballot's one-choice proof, recomputes the
+ciphertext aggregates, and checks the published proof against the on-chain
+totals. It prints the verified totals or exits with a nonzero status. It
+uses no private decryption key and trusts the selected peer to return the
+complete committed ballot set. Chaincode versions that do not store the
+credential signature in the ballot record cannot support rechecking that
+signature from this query. The benchmark's direct-decryption output does
+not include an application tally proof.
+
 ### 2. Application Tier Execution (Backend & Frontend)
 
 #### Option A: One-Click Launch (Recommended for macOS)

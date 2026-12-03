@@ -7,6 +7,8 @@ Tests:
 4. Double-Voting Rejection Enforced by Blockchain Nullifier State
 """
 
+import subprocess
+import sys
 import uuid
 from app.services.fabric_service import fabric_service
 from app.services.election_service import election_service
@@ -48,7 +50,7 @@ def test_fabric_query_election():
     assert election_meta["status"] == "ACTIVE"
 
 
-def test_live_blockchain_ballot_casting_and_double_voting():
+def test_live_blockchain_ballot_casting_and_double_voting(tmp_path):
     """
     Initializes a fresh election on Fabric with 2048-bit Paillier + Ed25519 keys,
     submits a real encrypted ballot with CDS94 + DLEQ proofs,
@@ -143,3 +145,21 @@ def test_live_blockchain_ballot_casting_and_double_voting():
             credential_sig_hex=cred_sig,
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
+
+    # Verify the published proof using fresh queries to the Fabric peer.
+    from app.api.v1.tally import get_election_results
+    from app.services.tally_service import tally_service
+
+    tally_service.execute_tally_ceremony(election.id)
+    results = get_election_results(election.id)
+    assert results["fabric_tally_committed"]
+    proof_file = tmp_path / "tally-results.json"
+    proof_file.write_text(json.dumps(results))
+    verifier = subprocess.run(
+        [sys.executable, "-m", "app.verify_fabric_tally", election.id, str(proof_file)],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert json.loads(verifier.stdout)["verified_totals"] == vote_vec
