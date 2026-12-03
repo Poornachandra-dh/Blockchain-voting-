@@ -11,19 +11,22 @@ import hashlib
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, Optional, List
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.exceptions import InvalidSignature
 from app.core.security import get_password_hash, verify_password
 from app.schemas.voter import VoterRegister, AnonymousCredentialOut
 from app.services.supabase_service import supabase_service
 
 
 class VoterEntity:
-    def __init__(self, voter_id: str, full_name: str, national_id: str, district: str, password_hash: str):
+    def __init__(self, voter_id: str, full_name: str, national_id: str, district: str, password_hash: str, role: str = "voter"):
         self.voter_id = voter_id
         self.full_name = full_name
         self.national_id = national_id
         self.national_id_hash = hashlib.sha256(national_id.encode()).hexdigest()
         self.district = district
         self.password_hash = password_hash
+        self.role = role
         self.issued_elections: set = set()  # Tracks elections for which a credential was already issued
 
 
@@ -31,7 +34,20 @@ class VoterService:
     def __init__(self):
         self._voters: Dict[str, VoterEntity] = {}
         self._credentials: Dict[str, AnonymousCredentialOut] = {}
+        self._authority_signing_key = Ed25519PrivateKey.generate()
+        self._authority_public_key = self._authority_signing_key.public_key()
         self._seed_synthetic_voters()
+
+    def get_authority_public_key_hex(self) -> str:
+        return self._authority_public_key.public_bytes_raw().hex()
+
+    def verify_credential_signature(self, election_id: str, identity_commitment: str, signature_hex: str) -> bool:
+        try:
+            payload = f"CREDENTIAL:{election_id}:{identity_commitment.lower()}".encode("utf-8")
+            self._authority_public_key.verify(bytes.fromhex(signature_hex), payload)
+            return True
+        except (InvalidSignature, ValueError, Exception):
+            return False
 
     def _seed_synthetic_voters(self):
         """Seeds standard synthetic voters for evaluation and demo."""
@@ -48,8 +64,17 @@ class VoterService:
                 full_name=name,
                 national_id=nid,
                 district=dist,
-                password_hash=get_password_hash(pwd)
+                password_hash=get_password_hash(pwd),
+                role="voter",
             )
+        self._voters["ADMIN-EC-01"] = VoterEntity(
+            voter_id="ADMIN-EC-01",
+            full_name="Election Commission Officer",
+            national_id="IND-EC-ADMIN-001",
+            district="Mandya",
+            password_hash=get_password_hash("admin123"),
+            role="authority",
+        )
 
     def register_voter(self, data: VoterRegister) -> VoterEntity:
         if data.voter_id in self._voters:
@@ -69,7 +94,7 @@ class VoterService:
         # 1. Check Supabase cloud database first
         sb_voter = supabase_service.get_voter(voter_id)
         if sb_voter:
-            pwd_match = plain_password == sb_voter.get("password_hash") or verify_password(plain_password, sb_voter.get("password_hash", ""))
+            pwd_match = verify_password(plain_password, sb_voter.get("password_hash", ""))
             if pwd_match:
                 entity = VoterEntity(
                     voter_id=sb_voter.get("voter_id", voter_id),
@@ -115,10 +140,9 @@ class VoterService:
         # Mark voter as having received a credential for this election
         voter.issued_elections.add(election_id)
 
-        # Authority signature over the commitment and election ID
-        authority_secret = "AEGIS_CONSORTIUM_AUTHORITY_ROOT_SECRET"
-        sig_payload = f"CREDENTIAL:{identity_commitment}:{election_id}:{authority_secret}"
-        authority_sig = hashlib.sha256(sig_payload.encode()).hexdigest()
+        # Ed25519 authority signature over (election_id, identity_commitment)
+        sig_payload = f"CREDENTIAL:{election_id}:{identity_commitment.lower()}".encode("utf-8")
+        authority_sig = self._authority_signing_key.sign(sig_payload).hex()
 
         cred_id = f"cred-{uuid.uuid4().hex[:12]}"
         credential = AnonymousCredentialOut(

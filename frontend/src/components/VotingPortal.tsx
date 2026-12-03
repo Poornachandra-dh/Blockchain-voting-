@@ -71,11 +71,11 @@ export const VotingPortal: React.FC<VotingPortalProps> = ({
       const voterSecret = ClientCrypto.generateRandomHex(32);
       const salt = ClientCrypto.generateRandomHex(32);
 
-      setSubmissionStep('Obtaining anonymous credential token...');
+      setSubmissionStep('Obtaining Ed25519 anonymous credential token...');
       const commitment = await ClientCrypto.createIdentityCommitment(voterSecret, salt);
-      await api.requestCredential(currentUser.id, election.id, commitment);
+      const cred = await api.requestCredential(currentUser.id, election.id, commitment);
 
-      setSubmissionStep('Computing client-side Paillier homomorphic ciphertext...');
+      setSubmissionStep('Computing client-side Paillier ciphertext & CDS94 ZKP...');
       await new Promise(r => setTimeout(r, 200));
 
       const payload = await ClientCrypto.generateBallotPayload(
@@ -84,7 +84,8 @@ export const VotingPortal: React.FC<VotingPortalProps> = ({
         voterSecret,
         salt,
         election.id,
-        election.public_key.n
+        election.public_key.n,
+        cred.authority_signature
       );
 
       setSubmissionStep('Broadcasting transaction to 3-Org Fabric consortium...');

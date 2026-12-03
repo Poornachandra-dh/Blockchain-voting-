@@ -17,8 +17,10 @@ Each executes 6 rigorous mathematical checks over the recorded evidence:
 import hashlib
 from datetime import datetime, timezone
 from typing import Dict, Any, List
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from app.crypto.merkle import MerkleTree
 from app.crypto.paillier import PaillierCrypto
+from app.crypto.threshold import ThresholdCoordinator
 from app.crypto.zkp import ZKPBallotVerifier
 from app.schemas.audit import AuthorityAuditCheck, ElectionAuditReport, CandidateResult
 from app.schemas.election import ElectionStatus
@@ -29,6 +31,8 @@ from app.services.voting_service import voting_service
 class IndependentAuditor:
     def __init__(self, org_id: str):
         self.org_id = org_id
+        self._signing_key = Ed25519PrivateKey.generate()
+        self.public_signing_key = self._signing_key.public_key()
 
     def execute_audit(self, election_id: str) -> AuthorityAuditCheck:
         election = election_service.get_election(election_id)
@@ -70,8 +74,9 @@ class IndependentAuditor:
             for b in election.accepted_ballots
         )
 
-        # Check 6: Tally Consistency (recompute homomorphic aggregate + total count)
+        # Check 6: Tally Consistency (recompute homomorphic aggregate + verify tally decryption ZKP)
         tally_consistency = True
+        agg = []
         if election.accepted_ballots:
             try:
                 agg = PaillierCrypto.aggregate_ciphertexts(
@@ -85,13 +90,21 @@ class IndependentAuditor:
         if tally_consistency and election.final_tally is not None:
             total_votes = sum(election.final_tally)
             tally_consistency = (total_votes == len(election.accepted_ballots))
+            if tally_consistency and election.tally_proof is not None:
+                tally_consistency = ThresholdCoordinator.verify_tally_decryption_proof(
+                    proofs=election.tally_proof,
+                    public_key=election.public_key,
+                    encrypted_aggregate_vector=agg,
+                    totals=election.final_tally,
+                    election_id=election_id,
+                )
 
-        # Authority signs the findings
+        # Authority signs the findings with its Ed25519 private key
         findings_payload = (
             f"{self.org_id}:{election_id}:{ballot_validity}:{nullifier_uniqueness}:"
             f"{count_matched}:{ledger_integrity}:{zkp_validity}:{tally_consistency}"
-        )
-        sig = hashlib.sha256(findings_payload.encode()).hexdigest()
+        ).encode("utf-8")
+        sig = self._signing_key.sign(findings_payload).hex()
 
         return AuthorityAuditCheck(
             org_id=self.org_id,

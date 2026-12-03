@@ -135,7 +135,8 @@ export const VoterPortal: React.FC<VoterPortalProps> = ({ election, onBallotCast
         voterSecret,
         salt,
         election.id,
-        election.public_key.n
+        election.public_key.n,
+        credential.authority_signature
       );
 
       const resReceipt = await api.submitBallot(payload);

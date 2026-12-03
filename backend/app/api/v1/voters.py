@@ -1,7 +1,7 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from app.schemas.voter import VoterRegister, VoterLogin, CredentialRequest, AnonymousCredentialOut
 from app.services.voter_service import voter_service
-from app.core.security import create_access_token
+from app.core.security import create_access_token, get_current_user
 
 router = APIRouter(prefix="/voters", tags=["Voters & Credentials"])
 
@@ -27,22 +27,28 @@ def login_voter(data: VoterLogin):
     voter = voter_service.authenticate_voter(data.voter_id, data.password)
     if not voter:
         raise HTTPException(status_code=401, detail="Invalid voter credentials.")
-    token = create_access_token(voter.voter_id)
+    token = create_access_token(voter.voter_id, role=voter.role)
     return {
         "access_token": token,
         "token_type": "bearer",
         "voter_id": voter.voter_id,
+        "role": voter.role,
         "full_name": voter.full_name,
         "district": voter.district
     }
 
 
 @router.post("/credential", response_model=AnonymousCredentialOut)
-def request_anonymous_credential(data: CredentialRequest):
+def request_anonymous_credential(
+    data: CredentialRequest,
+    current_user: dict = Depends(get_current_user),
+):
     """
     Issue an election-specific anonymous credential.
-    Authority verifies eligibility and signs C_id without learning voter's secret.
+    Requires authenticated voter session matching data.voter_id.
     """
+    if current_user["sub"] != data.voter_id:
+        raise HTTPException(status_code=403, detail="Cannot request a credential for another voter.")
     try:
         return voter_service.issue_anonymous_credential(
             voter_id=data.voter_id,

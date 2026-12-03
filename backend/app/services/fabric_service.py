@@ -35,9 +35,8 @@ class FabricService:
             logger.warning(f"Fabric network health check failed: {e}")
             return False
 
-    def init_election(self, election_id: str, title: str, candidates: list, pub_key_n: str, pub_key_g: str) -> Dict[str, Any]:
+    def init_election(self, election_id: str, title: str, candidates: list, pub_key_n: str, pub_key_g: str, authority_pub_key_hex: str = "") -> Dict[str, Any]:
         """Initialize an election on the Fabric ledger with 2-of-3 endorsement."""
-        args_json = json.dumps([election_id, title, json.dumps(candidates), pub_key_n, pub_key_g])
         cmd = [
             "docker", "exec", self.cli_container,
             "peer", "chaincode", "invoke",
@@ -48,17 +47,26 @@ class FabricService:
             "-n", self.chaincode_name,
             "--peerAddresses", "peer0.org1.ec.gov:7051", "--tlsRootCertFiles", self.peer1_tls,
             "--peerAddresses", "peer0.org2.observer.org:8051", "--tlsRootCertFiles", self.peer2_tls,
-            "-c", json.dumps({"function": "InitElection", "Args": [election_id, title, json.dumps(candidates), pub_key_n, pub_key_g]})
+            "-c", json.dumps({"function": "InitElection", "Args": [election_id, title, json.dumps(candidates), pub_key_n, pub_key_g, authority_pub_key_hex]})
         ]
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         if res.returncode != 0:
             raise RuntimeError(f"Fabric InitElection Failed: {res.stderr}")
         return {"status": "SUCCESS", "election_id": election_id}
 
-    def cast_ballot(self, election_id: str, nullifier: str, encrypted_vector_json: str, zkp_proof_json: str, timestamp: str) -> Dict[str, Any]:
+    def cast_ballot(
+        self,
+        election_id: str,
+        nullifier: str,
+        encrypted_vector_json: str,
+        zkp_proof_json: str,
+        binding_proof_json: str,
+        credential_sig_hex: str,
+        timestamp: str,
+    ) -> Dict[str, Any]:
         """
         Submits ballot to Org1 and Org2 peers for 2-of-3 endorsement.
-        Enforces double-voting check in smart contract.
+        Enforces Ed25519 credential, DLEQ binding, algebraic 1-of-K ZKP, and nullifier uniqueness in chaincode.
         """
         cmd = [
             "docker", "exec", self.cli_container,
@@ -72,7 +80,15 @@ class FabricService:
             "--peerAddresses", "peer0.org2.observer.org:8051", "--tlsRootCertFiles", self.peer2_tls,
             "-c", json.dumps({
                 "function": "CastBallot",
-                "Args": [election_id, nullifier, encrypted_vector_json, zkp_proof_json, timestamp]
+                "Args": [
+                    election_id,
+                    nullifier,
+                    encrypted_vector_json,
+                    zkp_proof_json,
+                    binding_proof_json,
+                    credential_sig_hex,
+                    timestamp,
+                ]
             })
         ]
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
@@ -99,6 +115,28 @@ class FabricService:
             return json.loads(res.stdout)
         except json.JSONDecodeError:
             return None
+
+    def finalize_tally(self, election_id: str, merkle_root: str, tally_results_json: str) -> Dict[str, Any]:
+        """Commits the Merkle root and final tally results on-chain under 2-of-3 endorsement."""
+        cmd = [
+            "docker", "exec", self.cli_container,
+            "peer", "chaincode", "invoke",
+            "-o", "orderer.aegis.election:7050",
+            "--ordererTLSHostnameOverride", "orderer.aegis.election",
+            "--tls", "--cafile", self.orderer_ca,
+            "-C", self.channel_name,
+            "-n", self.chaincode_name,
+            "--peerAddresses", "peer0.org1.ec.gov:7051", "--tlsRootCertFiles", self.peer1_tls,
+            "--peerAddresses", "peer0.org2.observer.org:8051", "--tlsRootCertFiles", self.peer2_tls,
+            "-c", json.dumps({
+                "function": "FinalizeTally",
+                "Args": [election_id, merkle_root, tally_results_json]
+            })
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        if res.returncode != 0:
+            raise RuntimeError(f"Fabric FinalizeTally failed: {res.stderr}")
+        return {"status": "TALLIED_ON_CHAIN", "election_id": election_id}
 
 
 fabric_service = FabricService()

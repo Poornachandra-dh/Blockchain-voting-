@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from app.schemas.election import ElectionCreate, ElectionOut, ElectionStatus
 from app.crypto.paillier import PaillierCrypto
 from app.services.election_service import election_service
+from app.core.security import require_authority
 
 router = APIRouter(prefix="/elections", tags=["Elections"])
 
@@ -14,8 +15,8 @@ def get_all_elections():
 
 
 @router.post("", response_model=ElectionOut, status_code=status.HTTP_201_CREATED)
-def create_election(data: ElectionCreate):
-    """Setup a new election and initialize the Paillier master keypair."""
+def create_election(data: ElectionCreate, _: dict = Depends(require_authority)):
+    """Setup a new election and initialize the Paillier master keypair (authority only)."""
     return election_service.create_election(data)
 
 
@@ -29,8 +30,8 @@ def get_election(election_id: str):
 
 
 @router.patch("/{election_id}/status", response_model=ElectionOut)
-def update_election_status(election_id: str, new_status: ElectionStatus):
-    """Advance the election lifecycle (SETUP -> REGISTRATION -> VOTING -> CLOSED -> TALLIED -> VERIFIED)."""
+def update_election_status(election_id: str, new_status: ElectionStatus, _: dict = Depends(require_authority)):
+    """Advance the election lifecycle (authority only)."""
     try:
         return election_service.update_status(election_id, new_status)
     except ValueError as e:
@@ -38,8 +39,8 @@ def update_election_status(election_id: str, new_status: ElectionStatus):
 
 
 @router.post("/{election_id}/reset", response_model=ElectionOut)
-def reset_election_cycle(election_id: str):
-    """Resets the demo election cycle back to VOTING and clears state for repeated testing."""
+def reset_election_cycle(election_id: str, _: dict = Depends(require_authority)):
+    """Resets the demo election cycle back to VOTING (authority only)."""
     try:
         return election_service.reset_election(election_id)
     except ValueError as e:

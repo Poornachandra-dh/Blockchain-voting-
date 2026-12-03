@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 from app.crypto.paillier import PaillierCrypto
-from app.crypto.threshold import split_paillier_lambda
+from app.crypto.threshold import split_paillier_lambda, ThresholdDecryptionAuthority
 from app.schemas.election import ElectionCreate, ElectionOut, ElectionStatus, Candidate
 
 
@@ -20,19 +20,28 @@ class ElectionRecord:
         self.status = ElectionStatus.SETUP
         self.created_at = datetime.now(timezone.utc).isoformat()
         
-        # Paillier public key + (2,3) Shamir shares of lambda over F_P (raw private key discarded)
-        self.public_key, private_key = PaillierCrypto.generate_keypair(n_length=1024)
-        self.shamir_prime, self.key_shares = split_paillier_lambda(private_key, total_shares=3, threshold=2)
+        # Paillier 2048-bit public key + (2,3) Shamir shares of lambda over F_P (raw private key discarded)
+        self.public_key, private_key = PaillierCrypto.generate_keypair(n_length=2048)
+        self.shamir_prime, shares_map = split_paillier_lambda(private_key, total_shares=3, threshold=2)
         del private_key
-        
+
+        # Distribute shares to 3 isolated consortium authority instances
+        self.authorities = {
+            "EC_ORG1": ThresholdDecryptionAuthority(org_id="EC_ORG1", share_index=1, key_share=shares_map[1]),
+            "OBSERVER_ORG2": ThresholdDecryptionAuthority(org_id="OBSERVER_ORG2", share_index=2, key_share=shares_map[2]),
+            "CIVIL_SOCIETY_ORG3": ThresholdDecryptionAuthority(org_id="CIVIL_SOCIETY_ORG3", share_index=3, key_share=shares_map[3]),
+        }
+        del shares_map
+
         # Accepted Ballots & State
         self.accepted_ballots: List[Dict] = []
         self.nullifiers_set: set = set()
         self.merkle_root: str = "0000000000000000000000000000000000000000000000000000000000000000"
-        
-        # 3-Authority Partial Decryption Shares
+
+        # 3-Authority Partial Decryption Shares & Tally ZKP
         self.authority_shares: List[Dict] = []
         self.final_tally: Optional[List[int]] = None
+        self.tally_proof: Optional[List[Dict[str, str]]] = None
         self.audit_report: Optional[Dict] = None
 
     def to_out_schema(self) -> ElectionOut:
@@ -116,6 +125,7 @@ class ElectionService:
         rec.nullifiers_set = set()
         rec.merkle_root = "0000000000000000000000000000000000000000000000000000000000000000"
         rec.final_tally = None
+        rec.tally_proof = None
         rec.authority_shares = []
         rec.status = ElectionStatus.VOTING
 

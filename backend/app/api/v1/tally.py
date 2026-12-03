@@ -1,12 +1,13 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from app.services.tally_service import tally_service
 from app.services.election_service import election_service
+from app.core.security import require_authority
 
 router = APIRouter(prefix="/tally", tags=["Tally & Threshold Decryption"])
 
 
 @router.post("/{election_id}/execute")
-def execute_election_tally(election_id: str):
+def execute_election_tally(election_id: str, _: dict = Depends(require_authority)):
     """
     Executes homomorphic aggregation and conducts the 2-of-3 threshold partial decryption ceremony.
     No individual ballots are ever decrypted.

@@ -95,13 +95,21 @@ export const api = {
       const err = await res.json();
       throw new Error(err.detail || 'Login failed');
     }
-    return res.json();
+    const data = await res.json();
+    if (typeof window !== 'undefined' && data.access_token) {
+      localStorage.setItem('auth_token', data.access_token);
+    }
+    return data;
   },
 
   async requestCredential(voter_id: string, election_id: string, identity_commitment: string): Promise<AnonymousCredential> {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
     const res = await fetch(`${API_BASE}/voters/credential`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
       body: JSON.stringify({ voter_id, election_id, identity_commitment })
     });
     if (!res.ok) {
@@ -131,8 +139,10 @@ export const api = {
   },
 
   async executeTally(election_id: string) {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
     const res = await fetch(`${API_BASE}/tally/${election_id}/execute`, {
-      method: 'POST'
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
     });
     if (!res.ok) {
       const err = await res.json();
@@ -199,8 +209,10 @@ export const api = {
   },
 
   async resetElection(election_id: string): Promise<Election> {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
     const res = await fetch(`${API_BASE}/elections/${election_id}/reset`, {
-      method: 'POST'
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
     });
     if (!res.ok) {
       const err = await res.json();
@@ -218,8 +230,10 @@ export const api = {
   },
 
   async updateElectionStatus(election_id: string, status: string): Promise<Election> {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
     const res = await fetch(`${API_BASE}/elections/${election_id}/status?new_status=${status}`, {
-      method: 'PATCH'
+      method: 'PATCH',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
     });
     if (!res.ok) {
       const err = await res.json();

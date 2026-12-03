@@ -10,6 +10,8 @@ import json
 import math
 import secrets
 from typing import List, Dict, Any, Tuple
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.exceptions import InvalidSignature
 import phe.paillier as paillier
 from app.crypto.paillier import PaillierCrypto
 
@@ -115,31 +117,36 @@ class ThresholdDecryptionAuthority:
         self.total_shares = total_shares
         self.threshold = threshold
         self.key_share = key_share
+        self._signing_key = Ed25519PrivateKey.generate()
+        self.public_signing_key = self._signing_key.public_key()
 
     def submit_key_share(self, election_id: str) -> Dict[str, Any]:
-        """Submits this authority's Shamir share (x_j, s_j) signed with its org context."""
-        payload = f"{self.org_id}:{election_id}:{self.share_index}:{self.key_share}"
-        authority_sig = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        """Submits this authority's Shamir share (x_j, s_j) signed with its Ed25519 private key."""
+        payload = f"{self.org_id}:{election_id}:{self.share_index}:{self.key_share}".encode("utf-8")
+        authority_sig = self._signing_key.sign(payload).hex()
+        pub_raw = self.public_signing_key.public_bytes_raw().hex()
         return {
             "org_id": self.org_id,
             "share_index": self.share_index,
             "key_share": str(self.key_share),
             "election_id": election_id,
             "signature": authority_sig,
+            "public_key_hex": pub_raw,
         }
 
 
 class ThresholdCoordinator:
     @staticmethod
     def verify_partial_share(share: Dict[str, Any], election_id: str) -> bool:
-        """Verifies that an authority's Shamir share submission is well-formed and signed."""
+        """Verifies an authority's Ed25519 signature over its Shamir share submission."""
         try:
             if share.get("election_id") != election_id:
                 return False
-            payload = f"{share['org_id']}:{election_id}:{share['share_index']}:{share['key_share']}"
-            expected_sig = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-            return share.get("signature") == expected_sig
-        except Exception:
+            pub_key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(share["public_key_hex"]))
+            payload = f"{share['org_id']}:{election_id}:{share['share_index']}:{share['key_share']}".encode("utf-8")
+            pub_key.verify(bytes.fromhex(share["signature"]), payload)
+            return True
+        except (InvalidSignature, Exception):
             return False
 
     @staticmethod
@@ -160,5 +167,94 @@ class ThresholdCoordinator:
         points = [(int(s["share_index"]), int(s["key_share"])) for s in shares]
         lam = reconstruct_lambda(points, prime_p)
         return decrypt_aggregate_with_lambda(public_key, lam, encrypted_aggregate_vector)
+
+    @staticmethod
+    def generate_tally_decryption_proof(
+        shares: List[Dict[str, Any]],
+        public_key: paillier.PaillierPublicKey,
+        prime_p: int,
+        encrypted_aggregate_vector: List[Dict[str, Any]],
+        totals: List[int],
+        election_id: str,
+        threshold: int = 2,
+    ) -> List[Dict[str, str]]:
+        """
+        Generates a non-interactive zero-knowledge proof for each candidate k that
+        C_agg[k] * g^{-T_k} is an n-th power mod n^2 (proving T_k is the true decryption
+        of C_agg[k] without revealing lambda).
+        """
+        if len(shares) < threshold:
+            raise ValueError("Insufficient shares to generate tally proof.")
+        points = [(int(s["share_index"]), int(s["key_share"])) for s in shares]
+        lam = reconstruct_lambda(points, prime_p)
+
+        n = public_key.n
+        n2 = n * n
+        g_inv = (n2 - n + 1) % n2
+        d_n = pow(n, -1, lam)
+
+        proofs: List[Dict[str, str]] = []
+        for idx, (enc_dict, t_k) in enumerate(zip(encrypted_aggregate_vector, totals)):
+            c_agg = int(enc_dict["ciphertext"]) % n2
+            g_neg_t = pow(g_inv, t_k, n2)
+            y_k = (c_agg * g_neg_t) % n2
+            # Recover randomness R_k = y_k^(n^-1 mod lam) mod n
+            r_k = pow(y_k, d_n, n)
+            while True:
+                w = secrets.randbelow(n2 - 2) + 2
+                if math.gcd(w, n) == 1:
+                    break
+            a_k = pow(w, n, n2)
+            e_hex = hashlib.sha256(
+                f"AEGIS-TALLY-PROOF|{election_id}|{idx}|{n}|{c_agg}|{t_k}|{a_k}".encode("utf-8")
+            ).hexdigest()[:32]
+            e_k = int(e_hex, 16)
+            z_k = (w * pow(r_k, e_k, n2)) % n2
+            proofs.append({
+                "candidate_index": str(idx),
+                "a": str(a_k),
+                "e": str(e_k),
+                "z": str(z_k),
+            })
+        return proofs
+
+    @staticmethod
+    def verify_tally_decryption_proof(
+        proofs: List[Dict[str, str]],
+        public_key: paillier.PaillierPublicKey,
+        encrypted_aggregate_vector: List[Dict[str, Any]],
+        totals: List[int],
+        election_id: str,
+    ) -> bool:
+        """Publicly verifies that each claimed total T_k matches C_agg[k] without lambda."""
+        try:
+            if len(proofs) != len(encrypted_aggregate_vector) or len(proofs) != len(totals):
+                return False
+            n = public_key.n
+            n2 = n * n
+            g_inv = (n2 - n + 1) % n2
+            for idx, (p_item, enc_dict, t_k) in enumerate(zip(proofs, encrypted_aggregate_vector, totals)):
+                c_agg = int(enc_dict["ciphertext"]) % n2
+                a_k = int(p_item["a"])
+                e_k = int(p_item["e"])
+                z_k = int(p_item["z"])
+                if not (0 < a_k < n2 and 0 < z_k < n2):
+                    return False
+                if math.gcd(a_k, n) != 1 or math.gcd(z_k, n) != 1:
+                    return False
+                expected_e = int(
+                    hashlib.sha256(
+                        f"AEGIS-TALLY-PROOF|{election_id}|{idx}|{n}|{c_agg}|{t_k}|{a_k}".encode("utf-8")
+                    ).hexdigest()[:32],
+                    16,
+                )
+                if e_k != expected_e:
+                    return False
+                y_k = (c_agg * pow(g_inv, t_k, n2)) % n2
+                if pow(z_k, n, n2) != (a_k * pow(y_k, e_k, n2)) % n2:
+                    return False
+            return True
+        except Exception:
+            return False
 
 

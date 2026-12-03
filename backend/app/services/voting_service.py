@@ -8,6 +8,7 @@ Orchestrates:
 
 import hashlib
 import json
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, Any, List
@@ -18,6 +19,7 @@ from app.crypto.paillier import PaillierCrypto
 from app.schemas.ballot import BallotSubmission, BallotReceipt
 from app.schemas.election import ElectionStatus
 from app.services.election_service import election_service
+from app.services.voter_service import voter_service
 from app.services.supabase_service import supabase_service
 from app.services.fabric_service import fabric_service
 
@@ -46,11 +48,26 @@ class VotingService:
                 f"Double Voting Rejected: Nullifier '{submission.nullifier}' has already cast a ballot!"
             )
 
-        # 2. Verify Credential-Bound Nullifier Derivation Proof
-        if not NullifierEngine.verify_binding_proof(submission.binding_proof):
-            raise ValueError("Cryptographic verification failed: Nullifier binding proof is invalid.")
+        # 2. Verify Authority Ed25519 Signature on the Voter's Credential Commitment (pk_v)
+        commitment_id = submission.binding_proof.get("commitment_id", "")
+        if not voter_service.verify_credential_signature(
+            election_id=submission.election_id,
+            identity_commitment=commitment_id,
+            signature_hex=submission.credential_signature,
+        ):
+            raise ValueError("Unauthorized ballot: Invalid or missing Ed25519 authority credential signature.")
 
-        # 3. Verify Zero-Knowledge Ballot Validity Proof (1-of-K selection)
+        # 3. Verify Credential-Bound Nullifier Derivation Proof (Chaum-Pedersen DLEQ)
+        if (
+            submission.binding_proof.get("nullifier", "").lower() != submission.nullifier.lower()
+            or submission.binding_proof.get("election_id") != submission.election_id
+        ):
+            raise ValueError("Cryptographic verification failed: Binding proof metadata mismatch.")
+
+        if not NullifierEngine.verify_binding_proof(submission.binding_proof):
+            raise ValueError("Cryptographic verification failed: Nullifier DLEQ binding proof is invalid.")
+
+        # 4. Verify Algebraic Zero-Knowledge Ballot Validity Proof (Paillier CDS94 1-of-K)
         pk_serialized = PaillierCrypto.serialize_public_key(election.public_key)
         is_zkp_valid = ZKPBallotVerifier.verify_ballot_validity_proof(
             proof=submission.zkp_proof,
@@ -61,7 +78,7 @@ class VotingService:
         if not is_zkp_valid:
             raise ValueError("Zero-Knowledge verification failed: Ballot does not satisfy 1-of-K selection proof.")
 
-        # 4. Fabric 2-of-3 Consortium Endorsement Verification
+        # 5. Fabric 2-of-3 Consortium Endorsement Verification
         if fabric_service.is_network_online():
             timestamp_now = datetime.now(timezone.utc).isoformat()
             try:
@@ -70,6 +87,8 @@ class VotingService:
                     nullifier=submission.nullifier,
                     encrypted_vector_json=json.dumps(submission.encrypted_vector),
                     zkp_proof_json=json.dumps(submission.zkp_proof),
+                    binding_proof_json=json.dumps(submission.binding_proof),
+                    credential_sig_hex=submission.credential_signature,
                     timestamp=timestamp_now
                 )
             except Exception as e:
@@ -79,10 +98,12 @@ class VotingService:
                 "OBSERVER_ORG2:Peer0:ENDORSED_ON_CHAIN"
             ]
         else:
+            if os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
+                raise RuntimeError("Fabric network unavailable: fail-closed mode rejects local ballot acceptance.")
             endorsements = [
-                "EC_ORG1:Peer0:VALID",
-                "OBSERVER_ORG2:Peer0:VALID",
-                "CIVIL_SOCIETY_ORG3:Peer0:VALID"
+                "EC_ORG1:Peer0:DEMO_LOCAL_FALLBACK",
+                "OBSERVER_ORG2:Peer0:DEMO_LOCAL_FALLBACK",
+                "CIVIL_SOCIETY_ORG3:Peer0:DEMO_LOCAL_FALLBACK"
             ]
 
         # 5. Commit to Blockchain & Ledger

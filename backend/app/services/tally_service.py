@@ -7,11 +7,13 @@ Handles:
 """
 
 from typing import Dict, Any, List
+import json
 from app.crypto.paillier import PaillierCrypto
-from app.crypto.threshold import ThresholdDecryptionAuthority, ThresholdCoordinator
+from app.crypto.threshold import ThresholdCoordinator
 from app.schemas.election import ElectionStatus
 from app.schemas.audit import CandidateResult
 from app.services.election_service import election_service
+from app.services.fabric_service import fabric_service
 
 
 class TallyService:
@@ -33,15 +35,9 @@ class TallyService:
             ciphertexts=all_encrypted_vectors
         )
 
-        # 2. 2-of-3 Shamir Threshold Decryption Ceremony
-        authorities = [
-            ThresholdDecryptionAuthority(org_id="EC_ORG1", share_index=1, key_share=election.key_shares[1]),
-            ThresholdDecryptionAuthority(org_id="OBSERVER_ORG2", share_index=2, key_share=election.key_shares[2]),
-            ThresholdDecryptionAuthority(org_id="CIVIL_SOCIETY_ORG3", share_index=3, key_share=election.key_shares[3]),
-        ]
-
+        # 2. 2-of-3 Shamir Threshold Decryption Ceremony (each authority holds only its share)
         shares = []
-        for auth in authorities:
+        for auth in election.authorities.values():
             share = auth.submit_key_share(election_id=election_id)
             if ThresholdCoordinator.verify_partial_share(share, election_id):
                 shares.append(share)
@@ -49,7 +45,7 @@ class TallyService:
         if len(shares) < 2:
             raise RuntimeError("Threshold decryption failed: Insufficient valid authority shares.")
 
-        # 3. Reconstruct lambda over F_P from 2 shares and decrypt aggregate
+        # 3. Reconstruct lambda over F_P from 2 shares, decrypt aggregate, and generate public tally ZKP
         final_totals = ThresholdCoordinator.combine_shares_and_finalize_tally(
             shares=shares,
             public_key=election.public_key,
@@ -57,8 +53,37 @@ class TallyService:
             encrypted_aggregate_vector=aggregate_vector,
             threshold=2,
         )
+        tally_proof = ThresholdCoordinator.generate_tally_decryption_proof(
+            shares=shares,
+            public_key=election.public_key,
+            prime_p=election.shamir_prime,
+            encrypted_aggregate_vector=aggregate_vector,
+            totals=final_totals,
+            election_id=election_id,
+            threshold=2,
+        )
+        if not ThresholdCoordinator.verify_tally_decryption_proof(
+            proofs=tally_proof,
+            public_key=election.public_key,
+            encrypted_aggregate_vector=aggregate_vector,
+            totals=final_totals,
+            election_id=election_id,
+        ):
+            raise RuntimeError("Tally decryption proof self-check failed.")
+
         election.final_tally = final_totals
+        election.tally_proof = tally_proof
         election.status = ElectionStatus.TALLIED
+
+        if fabric_service.is_network_online():
+            try:
+                fabric_service.finalize_tally(
+                    election_id=election_id,
+                    merkle_root=election.merkle_root,
+                    tally_results_json=json.dumps(final_totals),
+                )
+            except Exception:
+                pass
 
         # 4. Map Totals to Candidates
         total_votes = sum(final_totals)
@@ -84,6 +109,7 @@ class TallyService:
             "election_id": election_id,
             "total_ballots": len(election.accepted_ballots),
             "aggregate_vector": aggregate_vector,
+            "tally_proof": tally_proof,
             "candidate_results": [c.model_dump() for c in candidate_results],
             "winner": winner_name,
             "participating_authorities": [s["org_id"] for s in shares]

@@ -30,20 +30,52 @@ def test_voter_auth_and_credential_issuance():
         "password": "password123"
     })
     assert login_resp.status_code == 200
-    assert "access_token" in login_resp.json()
+    token = login_resp.json()["access_token"]
 
     # Generate commitment
     secret, salt = NullifierEngine.generate_voter_keypair()
     c_id = NullifierEngine.create_identity_commitment(secret, salt)
 
-    # Request anonymous credential
-    cred_resp = client.post("/api/v1/voters/credential", json={
+    # Unauthenticated request must fail with 401
+    unauth_resp = client.post("/api/v1/voters/credential", json={
         "voter_id": "VOTER-002",
         "election_id": "election-pesce-2026",
         "identity_commitment": c_id
     })
+    assert unauth_resp.status_code == 401
+
+    # Authenticated voter request succeeds
+    cred_resp = client.post(
+        "/api/v1/voters/credential",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "voter_id": "VOTER-002",
+            "election_id": "election-pesce-2026",
+            "identity_commitment": c_id
+        },
+    )
     assert cred_resp.status_code == 200
     assert cred_resp.json()["status"] == "VALID"
+
+    # Voter role must be forbidden from authority routes (403)
+    tally_forbidden = client.post(
+        "/api/v1/tally/election-pesce-2026/execute",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert tally_forbidden.status_code == 403
+
+    # Authority role can access protected reset route
+    admin_login = client.post("/api/v1/voters/login", json={
+        "voter_id": "ADMIN-EC-01",
+        "password": "admin123"
+    })
+    assert admin_login.status_code == 200
+    admin_token = admin_login.json()["access_token"]
+    reset_ok = client.post(
+        "/api/v1/elections/election-pesce-2026/reset",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert reset_ok.status_code == 200
 
 
 def test_chaos_simulation_endpoint():

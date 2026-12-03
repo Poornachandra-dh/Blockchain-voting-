@@ -51,9 +51,9 @@ def test_credential_bound_nullifier():
     secret, salt = NullifierEngine.generate_voter_keypair()
     election_id = "test-election-2026"
 
-    # Commitment for registration
+    # Commitment for registration (2048-bit MODP public key hex)
     c_id = NullifierEngine.create_identity_commitment(secret, salt)
-    assert len(c_id) == 64
+    assert len(c_id) >= 256
 
     # Derive nullifier
     nf1 = NullifierEngine.derive_nullifier(secret, election_id)
@@ -65,7 +65,7 @@ def test_credential_bound_nullifier():
     nf_other_election = NullifierEngine.derive_nullifier(secret, "another-election-2027")
     assert nf1 != nf_other_election
 
-    # Generate and verify binding proof
+    # Generate and verify DLEQ binding proof
     proof = NullifierEngine.generate_binding_proof(
         voter_secret=secret,
         blinding_factor=salt,
@@ -74,30 +74,46 @@ def test_credential_bound_nullifier():
     )
     assert NullifierEngine.verify_binding_proof(proof) is True
 
+    # Adversarial check: swapping to a different voter_secret's nullifier must fail DLEQ
+    other_secret, _ = NullifierEngine.generate_voter_keypair()
+    tampered = dict(proof)
+    tampered["nf_point"] = NullifierEngine.derive_nullifier_point(other_secret, election_id)
+    tampered["nullifier"] = NullifierEngine.derive_nullifier(other_secret, election_id)
+    assert NullifierEngine.verify_binding_proof(tampered) is False
+
 
 def test_zkp_ballot_validity():
-    """Verify 1-of-K selection proof passes for valid vote and fails for invalid."""
+    """Verify algebraic CDS94 1-of-K selection proof passes for valid vote and rejects ballot stuffing."""
     pub_key, _ = PaillierCrypto.generate_keypair(n_length=1024)
     pk_dict = PaillierCrypto.serialize_public_key(pub_key)
     election_id = "election-zkp-test"
 
     valid_vote = [0, 1, 0, 0]
-    encrypted_vote = PaillierCrypto.encrypt_vector(pub_key, valid_vote)
+    encrypted_vote, randomness = PaillierCrypto.encrypt_vector_with_randomness(pub_key, valid_vote)
 
     proof = ZKPBallotVerifier.generate_ballot_validity_proof(
         vote_vector=valid_vote,
         encrypted_vector=encrypted_vote,
         public_key_n=pk_dict["n"],
-        election_id=election_id
+        election_id=election_id,
+        randomness=randomness,
     )
 
-    is_valid = ZKPBallotVerifier.verify_ballot_validity_proof(
+    assert ZKPBallotVerifier.verify_ballot_validity_proof(
         proof=proof,
         encrypted_vector=encrypted_vote,
         public_key_n=pk_dict["n"],
-        election_id=election_id
-    )
-    assert is_valid is True
+        election_id=election_id,
+    ) is True
+
+    # Adversarial check: ballot stuffing [100, 0, 0, 0] with a valid proof from [0, 1, 0, 0] must fail
+    stuffed_vote, _ = PaillierCrypto.encrypt_vector_with_randomness(pub_key, [100, 0, 0, 0])
+    assert ZKPBallotVerifier.verify_ballot_validity_proof(
+        proof=proof,
+        encrypted_vector=stuffed_vote,
+        public_key_n=pk_dict["n"],
+        election_id=election_id,
+    ) is False
 
 
 def test_merkle_tree_and_inclusion_receipt():
@@ -143,7 +159,7 @@ def test_end_to_end_voting_and_audit():
 
     # Step 3: Prepare ballot for candidate 1 (Prof. B. Rao)
     vote_vec = [0, 1, 0, 0]
-    enc_vector = PaillierCrypto.encrypt_vector(election.public_key, vote_vec)
+    enc_vector, randomness = PaillierCrypto.encrypt_vector_with_randomness(election.public_key, vote_vec)
     pk_dict = PaillierCrypto.serialize_public_key(election.public_key)
 
     # Derivations & Proofs
@@ -152,7 +168,8 @@ def test_end_to_end_voting_and_audit():
         vote_vector=vote_vec,
         encrypted_vector=enc_vector,
         public_key_n=pk_dict["n"],
-        election_id=election.id
+        election_id=election.id,
+        randomness=randomness,
     )
     binding_proof = NullifierEngine.generate_binding_proof(
         voter_secret=voter_secret,
@@ -161,13 +178,25 @@ def test_end_to_end_voting_and_audit():
         ballot_commitment=enc_vector[0]["ciphertext"][:16]
     )
 
-    # Step 4: Cast Ballot
+    # Step 4: Cast Ballot (forged credential signature must be rejected)
+    forged_submission = BallotSubmission(
+        election_id=election.id,
+        nullifier=nullifier,
+        encrypted_vector=enc_vector,
+        zkp_proof=zkp_proof,
+        binding_proof=binding_proof,
+        credential_signature="00" * 64,
+    )
+    with pytest.raises(ValueError, match="Ed25519"):
+        voting_service.submit_ballot(forged_submission)
+
     submission = BallotSubmission(
         election_id=election.id,
         nullifier=nullifier,
         encrypted_vector=enc_vector,
         zkp_proof=zkp_proof,
-        binding_proof=binding_proof
+        binding_proof=binding_proof,
+        credential_signature=cred.authority_signature,
     )
     receipt = voting_service.submit_ballot(submission)
     assert receipt.tx_id.startswith("tx-")

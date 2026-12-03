@@ -6,6 +6,8 @@ Implements additive homomorphic encryption for ballots:
 """
 
 from typing import List, Tuple, Dict, Any
+import math
+import secrets
 import phe.paillier as paillier
 
 
@@ -45,16 +47,44 @@ class PaillierCrypto:
         exponent = int(data.get("exponent", 0))
         return paillier.EncryptedNumber(public_key, ciphertext_int, exponent)
 
+    @staticmethod
+    def _random_coprime(n: int) -> int:
+        while True:
+            r = secrets.randbelow(n - 2) + 2
+            if math.gcd(r, n) == 1:
+                return r
+
+    @classmethod
+    def encrypt_vector_with_randomness(
+        cls,
+        public_key: paillier.PaillierPublicKey,
+        vector: List[int],
+    ) -> Tuple[List[Dict[str, Any]], List[int]]:
+        """
+        Encrypt a 1-of-K selection vector and return both the serialized ciphertexts
+        and the blinding factors r_k in Z_n^* required for algebraic CDS94 ZKP generation.
+        """
+        n = public_key.n
+        n2 = n * n
+        encrypted_vector = []
+        randomness = []
+        for val in vector:
+            r = cls._random_coprime(n)
+            # g = n + 1 => g^val mod n^2 = (1 + val * n) mod n^2
+            gm = (1 + val * n) % n2
+            rn = pow(r, n, n2)
+            c = (gm * rn) % n2
+            encrypted_vector.append({"ciphertext": str(c), "exponent": 0})
+            randomness.append(r)
+        return encrypted_vector, randomness
+
     @classmethod
     def encrypt_vector(cls, public_key: paillier.PaillierPublicKey, vector: List[int]) -> List[Dict[str, Any]]:
         """
         Encrypt a 1-of-K selection vector, e.g. [0, 1, 0, 0].
         Each element is encrypted independently so they can be homomorphically summed.
         """
-        encrypted_vector = []
-        for val in vector:
-            enc = public_key.encrypt(val)
-            encrypted_vector.append(cls.serialize_ciphertext(enc))
+        encrypted_vector, _ = cls.encrypt_vector_with_randomness(public_key, vector)
         return encrypted_vector
 
     @classmethod
@@ -64,26 +94,25 @@ class PaillierCrypto:
         ciphertexts: List[List[Dict[str, Any]]]
     ) -> List[Dict[str, Any]]:
         """
-        Homomorphically aggregates candidate vote vectors.
-        ciphertexts: List of encrypted vectors from all accepted ballots.
-        Returns: The homomorphic sum vector.
+        Deterministically homomorphically aggregates candidate vote vectors:
+        C_agg[k] = prod(c_{i,k}) mod n^2.
+        Deterministic so all consortium auditors obtain identical aggregate ciphertexts.
         """
         if not ciphertexts:
             raise ValueError("No ciphertexts provided for aggregation.")
 
         num_candidates = len(ciphertexts[0])
-        # Initialize accumulator with first ballot
-        accumulators = [cls.deserialize_ciphertext(public_key, c) for c in ciphertexts[0]]
+        n2 = public_key.n * public_key.n
+        accumulators = [int(c["ciphertext"]) % n2 for c in ciphertexts[0]]
 
-        # Multiply remaining ciphertexts (which adds the underlying plaintexts)
         for ballot in ciphertexts[1:]:
             if len(ballot) != num_candidates:
                 raise ValueError("Mismatch in candidate vector dimensions across ballots.")
             for k in range(num_candidates):
-                enc_num = cls.deserialize_ciphertext(public_key, ballot[k])
-                accumulators[k] = accumulators[k] + enc_num  # phe library overloads '+' to multiply ciphertexts
+                c_val = int(ballot[k]["ciphertext"]) % n2
+                accumulators[k] = (accumulators[k] * c_val) % n2
 
-        return [cls.serialize_ciphertext(acc) for acc in accumulators]
+        return [{"ciphertext": str(acc), "exponent": 0} for acc in accumulators]
 
     @classmethod
     def decrypt_vector(

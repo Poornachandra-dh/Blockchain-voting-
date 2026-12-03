@@ -7,7 +7,8 @@ class BallotSubmission(BaseModel):
     nullifier: str = Field(..., description="Deterministic credential-bound nullifier")
     encrypted_vector: List[Dict[str, Any]] = Field(..., description="Paillier encrypted 1-of-K selection vector")
     zkp_proof: Dict[str, Any] = Field(..., description="Ballot validity zero-knowledge proof")
-    binding_proof: Dict[str, Any] = Field(..., description="Proof that nullifier binds to registered credential")
+    binding_proof: Dict[str, Any] = Field(..., description="DLEQ proof that nullifier binds to registered credential")
+    credential_signature: str = Field(..., description="Ed25519 authority signature over (election_id, identity_commitment)")
 
 
 class BallotReceipt(BaseModel):
