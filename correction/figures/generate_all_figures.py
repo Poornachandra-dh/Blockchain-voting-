@@ -135,7 +135,7 @@ def make_fig1():
                ("Paillier O(1) Decryption", "Tₖ + n-th Root Tally ZKP")],
               COLORS["tier6"], COLORS["border6"])
 
-    draw_tier(y_pos[6], 7, "Universal\nVerifier",
+    draw_tier(y_pos[6], 7, "Audit and\nVerification",
               [("Merkle Proof Verification", "O(log₂ N) Inclusion Proofs"),
                ("6-Point Consortium Audit", "SHA-256 Signed Findings"),
                ("Public Audit Dashboard", "Open to Any Observer")],
