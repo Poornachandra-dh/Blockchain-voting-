@@ -30,7 +30,7 @@
 \maketitle
 
 \begin{abstract}
-An encrypted ballot is useful only if the election system can establish that it was cast under an authorised credential, contains a valid choice, and contributes to the published tally. We implement these checks on Hyperledger Fabric~2.5 using three organisations and a two-of-three endorsement policy. A Chaum--Pedersen proof links an election-specific nullifier to the voter key certified by an Ed25519 signature. Chaincode verifies this link and records the nullifier as spent when it accepts a ballot. The browser encrypts the selection with Paillier and proves that it encodes exactly one choice. The tally service aggregates the encrypted selections by candidate and publishes a proof of aggregate decryption. In a single-host live Fabric run, 116 ballots were committed, including 115 timed submissions with zero errors. At batch size 50 with eight submission workers, throughput reached 3.02 transactions per second and the 95th-percentile confirmation latency was 2.47 seconds. These results characterise transaction confirmation with both checks enabled. A synthetic roll and durable issuance enforce one credential per eligible account per election. Issuer unlinkability and independent key custody remain open.
+An encrypted ballot is useful only if the election system can establish that it was cast under an authorised credential, contains a valid choice, and contributes to the published tally. We implement these checks on Hyperledger Fabric~2.5 using three organisations and a two-of-three endorsement policy. A Chaum--Pedersen proof links an election-specific nullifier to the voter key certified by an Ed25519 signature. Chaincode verifies this link and records the nullifier as spent when it accepts a ballot. The browser encrypts the selection with Paillier and proves that it encodes exactly one choice. The tally service aggregates the encrypted selections by candidate and publishes a proof of aggregate decryption. Two live Fabric trials committed 232 ballots, including 230 timed submissions with zero errors. At batch size 50, throughput ranged from 3.00 to 3.02 transactions per second and pooled confirmation latency was 2.54 seconds at the 95th percentile. Median credential-binding generation and verification times were 16.47 and 67.22 milliseconds in a separate experiment. A synthetic roll and durable issuance enforce one credential per eligible account per election. Issuer unlinkability and independent key custody remain open.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -211,7 +211,7 @@ Merkle leaf-to-root verification & 0.0035 & 0.0035\\
 \end{table}
 
 \subsection{Cryptographic Cost}
-With 2048-bit Paillier ($n^2$ 4096-bit), algebraic CDS94 1-of-$K$ proof generation (638.01~ms) and verification (638.89~ms) dominate the per-ballot cost, followed by four-candidate Paillier encryption (259.11~ms) and Chaum--Pedersen DLEQ nullifier binding (61.53~ms / 70.10~ms) (Table~\ref{tab:crypto}). Merkle leaf-to-root verification is negligible at 0.0035~ms.
+With 2048-bit Paillier ($n^2$ 4096-bit), algebraic CDS94 1-of-$K$ proof generation (638.01~ms) and verification (638.89~ms) dominate the per-ballot cost, followed by four-candidate Paillier encryption (259.11~ms) and Chaum--Pedersen DLEQ nullifier binding (Table~\ref{tab:crypto}). In a separate experiment, three trials of 30 samples used the client generator under Node.js~26 and the Python~3.9 verifier. Pooled medians were 16.47~ms to generate and 67.22~ms to verify (P95: 16.81 and 67.75~ms). Trial mean ranges were 16.46--16.62~ms and 67.21--67.73~ms, respectively.
 
 \subsection{Homomorphic Tally Scaling}
 Table~\ref{tab:tally} and Fig.~\ref{fig:bench}(a) report Paillier aggregation and direct decryption for $K=1$. The measured total grew from 20.69~ms at 100 encrypted ballots to 1479.96~ms at 50,000. At a fixed key size, decryption of a single aggregate is independent of $N$. Batch aggregation processes $NK$ ciphertexts, and decryption processes $K$ aggregates. The measured times exclude share collection, proof generation, and ledger finalisation.
@@ -219,7 +219,7 @@ Table~\ref{tab:tally} and Fig.~\ref{fig:bench}(a) report Paillier aggregation an
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.52\textwidth]{fig4-benchmarks.png}
-\caption{System measurements. (a) Paillier aggregation and decryption time for $K=1$. (b) Fabric throughput and mean confirmation latency by batch size.}
+\caption{System measurements. (a) Paillier aggregation and decryption time for $K=1$. (b) Mean Fabric throughput with trial ranges and pooled mean confirmation latency by batch size.}
 \label{fig:bench}
 \end{figure*}
 
@@ -254,29 +254,27 @@ Encrypted Ballots $N$ & Total Time (ms)\\
 \small
 \begin{tabular}{@{}rrrrrr@{}}
 \toprule
-$C$ & TPS & Mean (ms) & P50 (ms) & P95 (ms) & Errors\\
+$C$ & TPS range & Mean (ms) & P50 (ms) & P95 (ms) & Errors\\
 \midrule
-1 & 0.45 & 2205.32 & 2204.88 & 2210.60 & 0.0\%\\
-10 & 2.16 & 2387.91 & 2405.53 & 2471.45 & 0.0\%\\
-25 & 2.65 & 2407.44 & 2377.06 & 2517.01 & 0.0\%\\
-50 & 3.02 & 2385.91 & 2385.36 & 2472.28 & 0.0\%\\
+1 & 0.45 & 2208.72 & 2205.87 & 2221.14 & 0.0\%\\
+10 & 2.16--2.17 & 2369.35 & 2404.23 & 2436.68 & 0.0\%\\
+25 & 2.68--2.70 & 2364.54 & 2375.17 & 2395.97 & 0.0\%\\
+50 & 3.00--3.02 & 2394.49 & 2376.50 & 2542.71 & 0.0\%\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Throughput and Latency}
-Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) report live Hyperledger Fabric~2.5 block-finalisation measurements (\texttt{--waitForEvent}) on \texttt{voting\_cc} v2.4 with 2-of-3 Go verification of Ed25519, DLEQ, and algebraic CDS94 proofs (with canonical lowercase hex checks on $pk_v$ and $NF_{\mathrm{point}}$). Submissions use batch sizes $C \in \{1, 10, 25, 50\}$ across an 8-worker pool (20 rounds at $C=1$, 2 rounds at $C=10$). Keying ballots on \texttt{BALLOT\_\{electionID\}\_\{nullifier\}} avoids contention on a shared ballot counter. All 115 timed ballots and one initial ballot committed, with no errors among timed submissions. Single-transaction confirmation latency is 2205.32~ms (P95 2210.60~ms, dominated by Fabric's 2~s \texttt{BatchTimeout}), reaching 3.02~TPS at $C=50$ via CLI subprocesses (largest snapshot values: peer 234.1~MiB, CouchDB 85.69~MiB).
-
-
+Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) summarise the two available trials (1 and 3) on Fabric~2.5 with \texttt{voting\_cc} v2.4. Each committed 115 timed ballots and one initial ballot. The runner used batch sizes from 1 to 50 with an eight-worker cap and awaited commit events. We report the range of trial throughput and pool confirmation latencies across trials. At batch size 50, the P95 was 2542.71~ms across 100 samples. All timed submissions succeeded.
 
 \subsection{Tally Verification}
-In a separate live integration run, all three tests passed. The end-to-end test committed an encrypted ballot, finalised the tally, and ran the verifier in a separate process. The verifier recomputed the aggregate from the peer's ballot records and confirmed that the published totals matched the aggregate. With generated test records, it accepted a valid tally and rejected missing or duplicate ballots, an altered ciphertext, an incorrect total, and an invalid decryption proof.
+All three live integration tests passed in 19.89 seconds. The end-to-end test rejected an ineligible account, accepted one of two competing credential requests, and recovered the same credential in a fresh issuer process. It then committed an encrypted ballot, finalised the tally, and ran the verifier in a separate process. The verifier recomputed the aggregate from the peer's ballot records and confirmed that the published totals matched the aggregate. With generated test records, it accepted a valid tally and rejected missing or duplicate ballots, an altered ciphertext, an incorrect total, and an invalid decryption proof.
 
 \section{Limitations and Availability}
 Local eligibility tests cover ineligible accounts, concurrent issuance, and restart-safe retries. The live throughput workload starts with prepared credentials. The synthetic roll does not establish real-world voter eligibility. The issuer can correlate issued keys with the on-chain credential proof. All three Shamir shares reside in one backend process, where the key is reconstructed for tallying. One Raft orderer and a single host limit the scope of the availability and performance results. A separate verifier queries finalized metadata and ballot records from a selected Fabric peer, validates each ballot proof, recomputes the aggregate, and checks the published decryption proof against the ledger totals. It relies on that peer for completeness rather than independently validating block history. The repository provides the implementation and raw live-run measurements.\footnote{\url{https://github.com/Poornachandra-dh/Blockchain-voting-}}
 
 \section{Conclusion}\label{sec:concl}
-The system combines election-scoped credential binding, one-choice proofs over encrypted ballots, homomorphic candidate tallying, and Fabric-backed ballot recording. The live run committed 116 ballots and reached 3.02 transactions per second at batch size 50. The rejection checks and timing results characterise single-host operation. Future work includes independent eligibility proofing, issuer-unlinkable credentials, distributed threshold decryption, and verification against authenticated block history.
+The system combines election-scoped credential binding, one-choice proofs over encrypted ballots, homomorphic candidate tallying, and Fabric-backed ballot recording. The live trials committed 232 ballots and reached 3.00--3.02 transactions per second at batch size 50. The rejection checks and timing results characterise single-host operation. Future work includes independent eligibility proofing, issuer-unlinkable credentials, distributed threshold decryption, and verification against authenticated block history.
 
 \section*{Acknowledgment}
 We thank Dr.\ T.\ S.\ Prabhakar, Associate Professor and Head, Dept.\ of Information Science and Engineering, P.E.S. College of Engineering, Mandya, for his guidance.

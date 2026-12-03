@@ -7,6 +7,7 @@ Generate Fig. 4: Two-panel IEEE experimental results plot directly from saved JS
 
 import json
 import os
+import statistics
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -17,8 +18,10 @@ OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(ROOT, "backend/benchmarks/tally_benchmark_results.json")) as f:
     tally_data = json.load(f)
 
-with open(os.path.join(ROOT, "backend/benchmarks/fabric_live_results.json")) as f:
-    sys_data = json.load(f)["fabric_throughput"]
+runs = []
+for trial in (1, 3):
+    with open(os.path.join(ROOT, f"backend/benchmarks/fabric-live-local-trial-{trial}.json")) as f:
+        runs.append(json.load(f)["fabric_throughput"])
 
 plt.rcParams["font.family"] = "sans-serif"
 plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial", "Helvetica"]
@@ -44,12 +47,15 @@ ax1.spines["top"].set_visible(False)
 ax1.spines["right"].set_visible(False)
 
 # ── Panel (b): Live Fabric Throughput & Mean Latency vs Concurrency ───
-conc = [d["c"] for d in sys_data]
-tps = [d["tps"] for d in sys_data]
-lat = [d["mean_ms"] for d in sys_data]
+conc = [d["c"] for d in runs[0]]
+paired = list(zip(*runs))
+assert all(a["c"] == b["c"] for a, b in paired)
+tps = [statistics.mean((a["tps"], b["tps"])) for a, b in paired]
+spread = [(abs(a["tps"] - b["tps"])) / 2 for a, b in paired]
+lat = [statistics.mean(a["raw_latencies_ms"] + b["raw_latencies_ms"]) for a, b in paired]
 x_idx = range(len(conc))
 
-l1 = ax2.plot(x_idx, tps, marker="o", lw=2.2, ms=6.8, color="#15803D", label="Throughput (TPS)")
+l1 = ax2.errorbar(x_idx, tps, yerr=spread, capsize=4, marker="o", lw=2.2, ms=6.8, color="#15803D", label="Throughput (trial mean and range)")
 ax2.set_xticks(list(x_idx))
 ax2.set_xticklabels([str(c) for c in conc], fontsize=9.2)
 ax2.set_xlabel("Fabric Submission Batch Size (C)", fontsize=10, fontweight="bold", color="#1E293B")
@@ -70,7 +76,7 @@ ax2_r.tick_params(axis="y", labelcolor="#B85D19")
 ax2_r.set_ylim(0, 3000)
 ax2_r.spines["top"].set_visible(False)
 
-lines = l1 + l2
+lines = [l1, *l2]
 labels = [l.get_label() for l in lines]
 ax2.legend(lines, labels, frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.6, loc="upper left")
 ax2.set_title("(b) Live Fabric 2.5 Throughput & Latency", fontsize=10.8, fontweight="bold", color="#1E293B", pad=10)
