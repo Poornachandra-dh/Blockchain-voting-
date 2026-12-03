@@ -4,8 +4,8 @@ set -e
 ORDERER_CA=/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/ordererOrganizations/aegis.election/orderers/orderer.aegis.election/tls/ca.crt
 CHANNEL_NAME="votingchannel"
 CC_NAME="voting_cc"
-CC_VERSION="2.3"
-CC_SEQUENCE=5
+CC_VERSION="2.4"
+CC_SEQUENCE=6
 CC_SRC_PATH="/opt/gopath/src/github.com/hyperledger/fabric/peer/chaincode/voting"
 
 echo "=== Step 1: Packaging Chaincode ==="

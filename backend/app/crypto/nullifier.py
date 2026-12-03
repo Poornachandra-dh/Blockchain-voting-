@@ -139,14 +139,14 @@ class NullifierEngine:
         3. g^r == t1 * pk_v^c (mod p) and h_E^r == t2 * nf_point^c (mod p).
         """
         try:
-            pk_hex = proof["commitment_id"].lower()
-            nf_point_hex = proof["nf_point"].lower()
+            pk_hex = proof["commitment_id"]
+            nf_point_hex = proof["nf_point"]
             election_id = proof["election_id"]
             ballot_commitment = proof["ballot_commitment"]
-            t1_hex = proof["t1"].lower()
-            t2_hex = proof["t2"].lower()
-            c_hex = proof["challenge"].lower()
-            r_hex = proof["response"].lower()
+            t1_hex = proof["t1"]
+            t2_hex = proof["t2"]
+            c_hex = proof["challenge"]
+            r_hex = proof["response"]
 
             pk = int(pk_hex, 16)
             nf_point = int(nf_point_hex, 16)
@@ -154,6 +154,12 @@ class NullifierEngine:
             t2 = int(t2_hex, 16)
             c_int = int(c_hex, 16)
             r_int = int(r_hex, 16)
+
+            # Enforce unique canonical lowercase hex encoding (no leading zeros or uppercase)
+            if pk_hex != format(pk, "x") or nf_point_hex != format(nf_point, "x"):
+                return False
+            if t1_hex != format(t1, "x") or t2_hex != format(t2, "x"):
+                return False
 
             if not (1 < pk < cls.P and 1 < nf_point < cls.P):
                 return False

@@ -76,14 +76,11 @@ class TallyService:
         election.status = ElectionStatus.TALLIED
 
         if fabric_service.is_network_online():
-            try:
-                fabric_service.finalize_tally(
-                    election_id=election_id,
-                    merkle_root=election.merkle_root,
-                    tally_results_json=json.dumps(final_totals),
-                )
-            except Exception:
-                pass
+            fabric_service.finalize_tally(
+                election_id=election_id,
+                merkle_root=election.merkle_root,
+                tally_results_json=json.dumps(final_totals),
+            )
 
         # 4. Map Totals to Candidates
         total_votes = sum(final_totals)

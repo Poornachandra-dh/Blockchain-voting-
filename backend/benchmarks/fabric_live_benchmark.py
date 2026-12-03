@@ -158,22 +158,24 @@ def run_live_fabric_suite():
                 fabric_service.cast_ballot(
                     election_id, b_nf, json.dumps(b_enc), json.dumps(b_zkp), json.dumps(b_bp), b_sig, b_ts
                 )
-                return (time.perf_counter() - t_s) * 1000
+                return (time.perf_counter() - t_s) * 1000, b_nf, b_enc
 
             t_wall0 = time.perf_counter()
+            succeeded = 0
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(c, 8)) as ex:
                 futs = [ex.submit(submit_tx, item) for item in prepared]
                 for fut in concurrent.futures.as_completed(futs):
                     try:
-                        latencies.append(fut.result())
+                        lat, s_nf, s_enc = fut.result()
+                        latencies.append(lat)
+                        accepted_vectors.append(s_enc)
+                        merkle.add_leaf(s_nf)
+                        succeeded += 1
                     except Exception as exc:
                         errors += 1
                         print(f"    [WARN] tx error at C={c}: {exc}")
             wall = time.perf_counter() - t_wall0
-            tps_runs.append(c / max(wall, 1e-4))
-            for b_nf, b_enc, _, _, _ in prepared:
-                accepted_vectors.append(b_enc)
-                merkle.add_leaf(b_nf)
+            tps_runs.append(succeeded / max(wall, 1e-4))
 
         tps = round(statistics.mean(tps_runs), 2)
         mean_ms = round(statistics.mean(latencies), 2) if latencies else 0.0
@@ -195,6 +197,7 @@ def run_live_fabric_suite():
 
     out = {
         "election_id": election_id,
+        "chaincode_version": "voting_cc_2.4",
         "on_chain_checks": {
             "valid_ballot_committed": True,
             "double_voting_rejected_on_chain": True,

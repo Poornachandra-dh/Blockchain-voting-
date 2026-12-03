@@ -271,10 +271,10 @@ func verifyDLEQAndCredential(bindingJSON string, credSigHex string, authPubKeyHe
 	g := big.NewInt(2)
 	one := big.NewInt(1)
 
-	pkHex := strings.ToLower(bp.CommitmentID)
-	nfPointHex := strings.ToLower(bp.NFPoint)
-	t1Hex := strings.ToLower(bp.T1)
-	t2Hex := strings.ToLower(bp.T2)
+	pkHex := bp.CommitmentID
+	nfPointHex := bp.NFPoint
+	t1Hex := bp.T1
+	t2Hex := bp.T2
 
 	pk, ok1 := new(big.Int).SetString(pkHex, 16)
 	nfPoint, ok2 := new(big.Int).SetString(nfPointHex, 16)
@@ -284,6 +284,11 @@ func verifyDLEQAndCredential(bindingJSON string, credSigHex string, authPubKeyHe
 	rInt, ok6 := new(big.Int).SetString(bp.Response, 16)
 	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 {
 		return fmt.Errorf("invalid hex in DLEQ binding proof")
+	}
+
+	// Enforce unique canonical lowercase hex encoding (no leading zeros or uppercase)
+	if pkHex != pk.Text(16) || nfPointHex != nfPoint.Text(16) || t1Hex != t1.Text(16) || t2Hex != t2.Text(16) {
+		return fmt.Errorf("non-canonical hex encoding in DLEQ binding proof")
 	}
 
 	if pk.Cmp(one) <= 0 || pk.Cmp(p) >= 0 || nfPoint.Cmp(one) <= 0 || nfPoint.Cmp(p) >= 0 {

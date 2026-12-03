@@ -130,14 +130,14 @@ Tier~6 multiplies the accepted ciphertexts per candidate and decrypts with the k
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.54\textwidth]{fig1-architecture.png}
+\includegraphics[width=0.50\textwidth]{fig1-architecture.png}
 \caption{Seven-tier architecture on a permissioned Fabric consortium. Both the gateway (Tier~2) and the Go chaincode \texttt{voting\_cc} v2.1 (Tier~4) verify Ed25519 credentials, DLEQ binding $\pi_{\mathrm{bind}}$, and algebraic CDS94 $\pi_{\mathrm{sel}}$, while Tier~4 atomically enforces nullifier uniqueness.}
 \label{fig:arch}
 \end{figure*}
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.54\textwidth]{fig2-sequence.png}
+\includegraphics[width=0.50\textwidth]{fig2-sequence.png}
 \caption{Protocol sequence from registration to verification. In Phase~3 both the gateway and the Go chaincode (\texttt{CastBallot}) verify Ed25519 credentials, DLEQ $\pi_{\mathrm{bind}}$, and algebraic CDS94 $\pi_{\mathrm{sel}}$ alongside atomic nullifier uniqueness; Phase~5 commits the tally and Merkle root on-chain via \texttt{FinalizeTally}.}
 \label{fig:seq}
 \end{figure*}
@@ -160,7 +160,7 @@ Fig.~\ref{fig:threats} lists each threat with its countermeasure and outcome.
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.54\textwidth]{fig3-threats.png}
+\includegraphics[width=0.50\textwidth]{fig3-threats.png}
 \caption{Threats, countermeasures, and outcomes. The T4 outcome holds while voting is open; during the tally the rebuilt key exists at the combining party (Section~\ref{sec:security}).}
 \label{fig:threats}
 \end{figure*}
@@ -216,7 +216,7 @@ Table~\ref{tab:tally} and Fig.~\ref{fig:bench}(a) report a local $K=1$ microbenc
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.56\textwidth]{fig4-benchmarks.png}
+\includegraphics[width=0.52\textwidth]{fig4-benchmarks.png}
 \caption{Measured results. (a) Tally time ($K=1$) for ElGamal (BSGS) and Paillier versus electorate size $N$ (log axis). (b) Live Fabric~2.5 throughput (left) and mean block-finalisation latency (right) versus concurrent transactions $C$.}
 \label{fig:bench}
 \end{figure*}
@@ -246,7 +246,7 @@ Voters $N$ & ElGamal \cite{jung} (ms) & Paillier (ms) & Speedup\\
 \end{table}
 
 \begin{table}[!t]
-\caption{Live Fabric 2.5 End-to-End Throughput and Latency (2-of-3 Go Endorsement)}
+\caption{Live Fabric 2.5 Throughput and Latency (\texttt{voting\_cc} v2.4, 8-Worker Pool)}
 \label{tab:tput}
 \centering
 \renewcommand{\arraystretch}{1.0}
@@ -255,16 +255,16 @@ Voters $N$ & ElGamal \cite{jung} (ms) & Paillier (ms) & Speedup\\
 \toprule
 $C$ & TPS & Mean (ms) & P50 (ms) & P95 (ms) & Errors\\
 \midrule
-1 & 0.45 & 2204.90 & 2204.98 & 2219.54 & 0.0\%\\
-10 & 2.18 & 2341.08 & 2371.80 & 2391.59 & 0.0\%\\
-25 & 2.67 & 2381.08 & 2354.78 & 2484.63 & 0.0\%\\
-50 & 3.03 & 2374.93 & 2366.14 & 2467.96 & 0.0\%\\
+1 & 0.45 & 2203.52 & 2203.66 & 2221.83 & 0.0\%\\
+10 & 2.18 & 2351.25 & 2385.33 & 2402.59 & 0.0\%\\
+25 & 2.68 & 2373.00 & 2379.78 & 2401.90 & 0.0\%\\
+50 & 3.03 & 2377.33 & 2372.49 & 2488.01 & 0.0\%\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Throughput and Latency}
-Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) report live Hyperledger Fabric~2.5 block-finalisation measurements (\texttt{--waitForEvent}) with 2-of-3 Go chaincode verification of Ed25519, DLEQ, and algebraic CDS94 proofs. By keying ballots on \texttt{BALLOT\_\{electionID\}\_\{nullifier\}} rather than mutating a shared election counter, \texttt{CastBallot} eliminates MVCC read-write conflicts and achieves 0.0\% errors across all 87 live transactions (committed on-chain via \texttt{FinalizeTally}). Single-transaction confirmation latency is 2204.90~ms (P95 2219.54~ms across 20 runs, dominated by Fabric's 2~s \texttt{BatchTimeout}, comparable to Jung et al.'s 2184~ms \cite{jung}), and throughput reaches 3.03~TPS at $C=50$ via CLI subprocess invocation (memory per peer $<210$~MB, CouchDB $<85$~MB). A pooled Fabric gRPC gateway SDK in place of subprocess CLI calls is the direct path to higher throughput. Jung et al.\ \cite{jung} report 40.7~TPS at $C=1{,}000$ using Caliper and a native SDK on a different workload, so we do not claim to match that figure.
+Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) report live Hyperledger Fabric~2.5 block-finalisation measurements (\texttt{--waitForEvent}) on \texttt{voting\_cc} v2.4 with 2-of-3 Go verification of Ed25519, DLEQ, and algebraic CDS94 proofs (with canonical lowercase hex checks on $pk_v$ and $NF_{\mathrm{point}}$). Submissions use batch sizes $C \in \{1, 10, 25, 50\}$ across an 8-worker pool (20 rounds at $C=1$, 2 rounds at $C=10$). Keying ballots on \texttt{BALLOT\_\{electionID\}\_\{nullifier\}} avoids MVCC conflicts and yields 0.0\% errors across all 116 committed transactions (\texttt{FinalizeTally}). Single-transaction confirmation latency is 2203.52~ms (P95 2221.83~ms, dominated by Fabric's 2~s \texttt{BatchTimeout}), reaching 3.03~TPS at $C=50$ via CLI subprocesses (peer RAM $<210$~MB, CouchDB $<85$~MB). Jung et al.\ \cite{jung} report 40.7~TPS at $C=1{,}000$ using Caliper and a native SDK on a different workload, so these figures are not a like-for-like comparison.
 
 
 

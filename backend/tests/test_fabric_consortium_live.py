@@ -125,8 +125,21 @@ def test_live_blockchain_ballot_casting_and_double_voting():
     assert receipt.tx_id is not None
     assert "ENDORSED_ON_CHAIN" in receipt.endorsements[0]
 
-    # 2. Attempt double voting with SAME nullifier -> MUST BE REJECTED
-    import pytest
+    # 2. Attempt double voting with SAME nullifier at gateway -> MUST BE REJECTED
+    import json, pytest
+    from datetime import datetime, timezone
     with pytest.raises(ValueError) as excinfo:
         voting_service.submit_ballot(submission)
     assert "Double Voting" in str(excinfo.value) or "already" in str(excinfo.value)
+
+    # 3. Bypass gateway and submit SAME nullifier directly to Fabric chaincode -> MUST BE REJECTED on-chain
+    with pytest.raises(ValueError, match="Double voting detected"):
+        fabric_service.cast_ballot(
+            election_id=election.id,
+            nullifier=nullifier,
+            encrypted_vector_json=json.dumps(enc_vector),
+            zkp_proof_json=json.dumps(zkp_proof),
+            binding_proof_json=json.dumps(binding_proof),
+            credential_sig_hex=cred_sig,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+        )
