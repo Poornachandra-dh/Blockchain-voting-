@@ -14,7 +14,7 @@
 \setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
 \setlength{\intextsep}{8pt plus 2pt minus 2pt}
 
-\title{AegisVote: Credential-Bound Encrypted Voting on Hyperledger Fabric}
+\title{Credential-Bound Encrypted Voting on Hyperledger Fabric}
 
 \author{
 \begin{tabular}{@{}c@{\hspace{1.6em}}c@{\hspace{1.6em}}c@{}}
@@ -30,7 +30,7 @@
 \maketitle
 
 \begin{abstract}
-Electronic voting systems must validate ballots and reject duplicate submissions while keeping individual selections confidential. We present AegisVote, a single-host Hyperledger Fabric prototype for encrypted voting. The gateway issues election-scoped Ed25519 credentials to authenticated demo accounts. A Chaum--Pedersen proof links each election nullifier to the certified key, and chaincode records spent nullifiers atomically. The client encrypts its selection with Paillier and proves that the ballot encodes exactly one choice. The backend aggregates ciphertexts by candidate and publishes totals with an aggregate-decryption proof. In a live Fabric run, 116 ballots committed, including 115 timed submissions with zero errors. At batch size 50, the system achieved 3.02 transactions per second with an eight-worker cap. We report cryptographic costs, tally scaling, and rejection checks, and describe the remaining limits in eligibility proofing, issuer unlinkability, independent key custody, and verification against the full ledger.
+Electronic voting systems must validate ballots and reject duplicate submissions while keeping individual selections confidential. We present a single-host Hyperledger Fabric prototype for encrypted voting. The gateway issues election-scoped Ed25519 credentials to authenticated demo accounts. A Chaum--Pedersen proof links each election nullifier to the certified key, and chaincode records spent nullifiers atomically. The client encrypts its selection with Paillier and proves that the ballot encodes exactly one choice. The backend aggregates ciphertexts by candidate and publishes totals with an aggregate-decryption proof. In a live Fabric run, 116 ballots committed, including 115 timed submissions with zero errors. At batch size 50, the system achieved 3.02 transactions per second with an eight-worker cap. We report cryptographic costs, tally scaling, and rejection checks, and describe the remaining limits in eligibility proofing, issuer unlinkability, independent key custody, and verification against the full ledger.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -40,7 +40,7 @@ E-voting, Hyperledger Fabric, credential-bound nullifier, zero-knowledge proof, 
 \section{Introduction}
 An electronic voting system must admit authorised voters, validate their choices, and produce a checkable tally while keeping individual selections confidential. These requirements span registration, ballot validation, recording, and counting. Hyperledger Fabric provides a permissioned ledger with configurable endorsement policies for the recording layer \cite{fabric}.
 
-AegisVote integrates these layers in a prototype for single-choice elections. Its design has four objectives:
+The prototype integrates these layers for single-choice elections and has four design objectives:
 \begin{enumerate}
 \item Issue election-scoped credentials after account authentication and omit legal voter identifiers from ballot records. Deployment assumes external electoral-roll proofing.
 \item Bind each election nullifier to a certified key and reject duplicate submissions through an atomic spent-nullifier check.
@@ -104,10 +104,10 @@ Registration gives each voter an authority-certified Ed25519 signature over thei
 \begin{equation}
 \begin{split}
 NF_{\mathrm{point}} &= h_E^{sk_v} \bmod p,\\
-NF &= \mathrm{SHA256}\bigl(\texttt{AEGIS-NF}\,\Vert\,E\,\Vert\,NF_{\mathrm{point}}\bigr).
+NF &= \mathrm{SHA256}\bigl(\mathsf{tag}_{\mathrm{NF}}\,\Vert\,E\,\Vert\,NF_{\mathrm{point}}\bigr).
 \end{split}
 \end{equation}
-Because the Ed25519 credential fixes $pk_v$, each certified key has one canonical nullifier per election. The client attaches a Chaum--Pedersen DLEQ proof $\pi_{\mathrm{bind}}$ proving $\log_g(pk_v) = \log_{h_E}(NF_{\mathrm{point}})$ without revealing $sk_v$: given random $w \in \mathbb{Z}_q^*$, $t_1 = g^w \bmod p$, $t_2 = h_E^w \bmod p$, challenge $c$, and response $r = w + c\cdot sk_v \bmod q$, verifiers check $g^r \equiv t_1 \cdot pk_v^c \pmod p$ and $h_E^r \equiv t_2 \cdot NF_{\mathrm{point}}^c \pmod p$. The verifier can check this binding without learning the secret scalar.
+Here $\mathsf{tag}_{\mathrm{NF}}$ denotes the fixed nullifier domain tag. Because the Ed25519 credential fixes $pk_v$, each certified key has one canonical nullifier per election. The client attaches a Chaum--Pedersen DLEQ proof $\pi_{\mathrm{bind}}$ proving $\log_g(pk_v) = \log_{h_E}(NF_{\mathrm{point}})$ without revealing $sk_v$: given random $w \in \mathbb{Z}_q^*$, $t_1 = g^w \bmod p$, $t_2 = h_E^w \bmod p$, challenge $c$, and response $r = w + c\cdot sk_v \bmod q$, verifiers check $g^r \equiv t_1 \cdot pk_v^c \pmod p$ and $h_E^r \equiv t_2 \cdot NF_{\mathrm{point}}^c \pmod p$. The verifier can check this binding without learning the secret scalar.
 
 \subsection{1-of-$K$ Validity Proof}
 To block ballot stuffing, the client must prove that each $v_k\in\{0,1\}$ and that $\sum_k v_k=1$. We implement the algebraic disjunctive $\Sigma$-protocol of Cramer, Damg\aa rd, and Schoenmakers (CDS94) \cite{cds} over $\mathbb{Z}_{n^2}^*$, rendered non-interactive via Fiat--Shamir with a 128-bit challenge space, together with a Schnorr $n$-th root proof that $\bigl(\prod_{k=0}^{K-1} c_k\bigr)\cdot g^{-1} = R^n \bmod n^2$. For each candidate $k$, the verifier checks $(e_{k,0} + e_{k,1}) \bmod 2^{128} = e_k$, $z_{k,0}^n \equiv a_{k,0} \cdot c_k^{e_{k,0}} \pmod{n^2}$, and $z_{k,1}^n \equiv a_{k,1} \cdot (c_k \cdot g^{-1})^{e_{k,1}} \pmod{n^2}$, plus the sum-to-1 equation $z_{\mathrm{sum}}^n \equiv a_{\mathrm{sum}} \cdot Y_{\mathrm{sum}}^{e_{\mathrm{sum}}} \pmod{n^2}$. Both the FastAPI gateway and the Go chaincode execute this full algebraic verification.
@@ -167,7 +167,7 @@ Fig.~\ref{fig:threats} lists each threat with its countermeasure and outcome.
 \label{fig:threats}
 \end{figure*}
 
-\textit{Double voting.} The nullifier $NF = \mathrm{SHA256}(\texttt{AEGIS-NF}\,\Vert\,E\,\Vert\,h_E^{sk_v}\bmod p)$ is uniquely determined by the voter's Ed25519-certified key $pk_v$, so repeated attempts yield the same value, which the chaincode rejects atomically. A value computed from another secret fails the Chaum--Pedersen DLEQ proof $\pi_{\mathrm{bind}}$ on-chain.
+\textit{Double voting.} The nullifier $NF = \mathrm{SHA256}(\mathsf{tag}_{\mathrm{NF}}\,\Vert\,E\,\Vert\,h_E^{sk_v}\bmod p)$ is uniquely determined by the voter's Ed25519-certified key $pk_v$, so repeated attempts yield the same value, which the chaincode rejects atomically. A value computed from another secret fails the Chaum--Pedersen DLEQ proof $\pi_{\mathrm{bind}}$ on-chain.
 
 \textit{Ballot stuffing.} A vector such as $[100,0,0,0]$ cannot carry a valid algebraic CDS94 disjunctive proof and sum-to-1 proof, so both the gateway and the endorsing peers (\texttt{voting\_cc}) reject it during endorsement before ordering.
 
@@ -273,7 +273,7 @@ Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) report live Hyperledger Fabric~
 The prototype uses demo accounts and assumes external eligibility proofing. The issuer can correlate issued keys with the on-chain credential proof. All three Shamir shares reside in one backend process, where the key is reconstructed for tallying. One Raft orderer and a single host limit the scope of the availability and performance results. The tally-decryption proof establishes correctness for a supplied aggregate; verification against the full committed ledger remains future work. The repository provides the implementation and raw live-run measurements.\footnote{\url{https://github.com/Poornachandra-dh/Blockchain-voting-}}
 
 \section{Conclusion}\label{sec:concl}
-AegisVote implements election-scoped credential binding, one-choice proofs over encrypted ballots, homomorphic candidate tallying, and Fabric-backed ballot recording. The live run committed 116 ballots and reached 3.02 transactions per second at batch size 50. The rejection checks and timing results characterise the single-host prototype. Future work includes independent eligibility proofing, issuer-unlinkable credentials, distributed threshold decryption, and verification from committed ballot records.
+The prototype implements election-scoped credential binding, one-choice proofs over encrypted ballots, homomorphic candidate tallying, and Fabric-backed ballot recording. The live run committed 116 ballots and reached 3.02 transactions per second at batch size 50. The rejection checks and timing results characterise the single-host prototype. Future work includes independent eligibility proofing, issuer-unlinkable credentials, distributed threshold decryption, and verification from committed ballot records.
 
 \section*{Acknowledgment}
 We thank Dr.\ T.\ S.\ Prabhakar, Associate Professor and Head, Dept.\ of Information Science and Engineering, P.E.S. College of Engineering, Mandya, for his guidance.
