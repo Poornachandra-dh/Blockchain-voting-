@@ -192,7 +192,7 @@ We ran the initial Python microbenchmarks on an eight-core Apple M-series host w
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.90\textwidth]{fig4-benchmarks.png}
-\caption{System measurements. (a) Paillier aggregation and decryption time for $K=1$. (b) Mean Fabric throughput with trial ranges and pooled mean confirmation latency by batch size.}
+\caption{System measurements. (a) Paillier aggregation and decryption time for $K=1$. (b) Fabric confirmation latency pooled over three trials with an eight-worker cap. Boxes show the middle 50\% and median, whiskers use the 1.5-IQR rule, circles denote outliers, and diamonds mark P95.}
 \label{fig:bench}
 \end{figure*}
 
@@ -281,7 +281,7 @@ We implemented credential issuance, encrypted ballot validation, and aggregate t
 \section*{Acknowledgment}
 We thank Dr.\ T.\ S.\ Prabhakar, Associate Professor and Head, Dept.\ of Information Science and Engineering, P.E.S. College of Engineering, Mandya, for his guidance.
 
-\IEEEtriggeratref{8}
+\IEEEtriggeratref{6}
 \begin{thebibliography}{00}
 \bibitem{mwansa} P. Mwansa and B. Kabaso, ``Improving election integrity: Blockchain and Byzantine generals problem theory in vote systems,'' \textit{Electronics}, vol.~13, no.~10, p.~1853, 2024. [Online]. Available: https://doi.org/10.3390/electronics13101853
 \bibitem{jung} Y.-N. Jung, S.-B. Cho, S.-H. Yun, and H.-J. Seo, ``Anonymous e-voting on Hyperledger Fabric: Practical mitigation of the verification paradox and coercion resistance,'' \textit{Applied Sciences}, vol.~16, no.~14, p.~6953, 2026. [Online]. Available: https://doi.org/10.3390/app16146953

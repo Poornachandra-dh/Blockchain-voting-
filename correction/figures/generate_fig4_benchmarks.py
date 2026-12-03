@@ -2,7 +2,7 @@
 """
 Generate Fig. 4: Two-panel IEEE experimental results plot directly from saved JSON benchmarks:
   (a) Paillier aggregation and decryption time across N = 100..50,000
-  (b) End-to-end throughput (TPS) and mean latency (ms) by submission batch size C
+  (b) Pooled confirmation latency distributions by submission batch size C
 """
 
 import json
@@ -46,42 +46,39 @@ ax1.grid(True, which="both", linestyle="--", alpha=0.35)
 ax1.spines["top"].set_visible(False)
 ax1.spines["right"].set_visible(False)
 
-# ── Panel (b): Live Fabric Throughput & Mean Latency vs Concurrency ───
-conc = [d["c"] for d in runs[0]]
+# Panel (b): Pooled confirmation latency from all three Fabric trials
+batch_sizes = [row["c"] for row in runs[0]]
 batches = list(zip(*runs, strict=True))
-assert all(all(row["c"] == c for row in batch) for c, batch in zip(conc, batches))
-rates = [[row["tps"] for row in batch] for batch in batches]
-tps = [statistics.mean(rate) for rate in rates]
-spread = [[mean - min(rate) for mean, rate in zip(tps, rates)],
-          [max(rate) - mean for mean, rate in zip(tps, rates)]]
-lat = [statistics.mean(value for row in batch for value in row["raw_latencies_ms"]) for batch in batches]
-x_idx = range(len(conc))
+assert all(all(row["c"] == size for row in batch)
+           for size, batch in zip(batch_sizes, batches))
+samples = [[ms / 1000 for row in batch for ms in row["raw_latencies_ms"]]
+           for batch in batches]
+positions = list(range(1, len(batch_sizes) + 1))
+p95 = [statistics.quantiles(group, n=20, method="inclusive")[18] for group in samples]
 
-l1 = ax2.errorbar(x_idx, tps, yerr=spread, capsize=4, marker="o", lw=2.2, ms=6.8, color="#15803D", label="Throughput (trial mean and range)")
-ax2.set_xticks(list(x_idx))
-ax2.set_xticklabels([str(c) for c in conc], fontsize=9.2)
-ax2.set_xlabel("Fabric Submission Batch Size (C)", fontsize=10, fontweight="bold", color="#1E293B")
-ax2.set_ylabel("Throughput (TPS)", fontsize=10, fontweight="bold", color="#15803D")
-ax2.tick_params(axis="y", labelcolor="#15803D")
-ax2.set_ylim(0, 4.0)
-ax2.grid(True, linestyle="--", alpha=0.35)
+ax2.boxplot(
+    samples, positions=positions, widths=0.52, patch_artist=True,
+    boxprops={"facecolor": "#DBEAFE", "edgecolor": "#1D4E89", "linewidth": 1.4},
+    whiskerprops={"color": "#1D4E89"},
+    capprops={"color": "#1D4E89"},
+    medianprops={"color": "#172554", "linewidth": 1.8},
+    flierprops={"marker": "o", "markerfacecolor": "none", "markeredgecolor": "#64748B",
+                "markersize": 3, "alpha": 0.7},
+)
+ax2.scatter([x + 0.19 for x in positions], p95, s=33, marker="D",
+            color="#B45309", edgecolors="white", linewidths=0.5, zorder=4, label="P95")
+ax2.set_xticks(positions)
+ax2.set_xticklabels([f"{size}\n(n = {len(group)})" for size, group in zip(batch_sizes, samples)],
+                   fontsize=9.2)
+ax2.set_xlabel("Submission Batch Size (C)", fontsize=10, fontweight="bold", color="#1E293B")
+ax2.set_ylabel("Confirmation Latency (s)", fontsize=10, fontweight="bold", color="#1E293B")
+ax2.margins(y=0.12)
+ax2.grid(axis="y", linestyle="--", alpha=0.35)
 ax2.spines["top"].set_visible(False)
-
-for xi, t in zip(x_idx, tps):
-    ax2.annotate(f"{t:.2f}", xy=(xi, t), xytext=(0, 8), textcoords="offset points",
-                 ha="center", fontsize=8.2, fontweight="bold", color="#15803D")
-
-ax2_r = ax2.twinx()
-l2 = ax2_r.plot(x_idx, lat, marker="^", lw=2.0, ls="--", ms=6.5, color="#B85D19", label="Mean Latency (ms)")
-ax2_r.set_ylabel("Mean Confirmation Latency (ms)", fontsize=10, fontweight="bold", color="#B85D19")
-ax2_r.tick_params(axis="y", labelcolor="#B85D19")
-ax2_r.set_ylim(0, 3000)
-ax2_r.spines["top"].set_visible(False)
-
-lines = [l1, *l2]
-labels = [l.get_label() for l in lines]
-ax2.legend(lines, labels, frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.6, loc="upper left")
-ax2.set_title("(b) Live Fabric 2.5 Throughput & Latency", fontsize=10.8, fontweight="bold", color="#1E293B", pad=10)
+ax2.spines["right"].set_visible(False)
+ax2.legend(frameon=False, loc="upper left", fontsize=9)
+ax2.set_title("(b) Live Fabric Confirmation Latency", fontsize=10.8,
+              fontweight="bold", color="#1E293B", pad=10)
 
 pdf_path = os.path.join(OUT_DIR, "fig4-benchmarks.pdf")
 png_path = os.path.join(OUT_DIR, "fig4-benchmarks.png")
