@@ -40,6 +40,7 @@ class FabricService:
         cmd = [
             "docker", "exec", self.cli_container,
             "peer", "chaincode", "invoke",
+            "--waitForEvent",
             "-o", "orderer.aegis.election:7050",
             "--ordererTLSHostnameOverride", "orderer.aegis.election",
             "--tls", "--cafile", self.orderer_ca,
@@ -71,6 +72,7 @@ class FabricService:
         cmd = [
             "docker", "exec", self.cli_container,
             "peer", "chaincode", "invoke",
+            "--waitForEvent",
             "-o", "orderer.aegis.election:7050",
             "--ordererTLSHostnameOverride", "orderer.aegis.election",
             "--tls", "--cafile", self.orderer_ca,
@@ -121,6 +123,7 @@ class FabricService:
         cmd = [
             "docker", "exec", self.cli_container,
             "peer", "chaincode", "invoke",
+            "--waitForEvent",
             "-o", "orderer.aegis.election:7050",
             "--ordererTLSHostnameOverride", "orderer.aegis.election",
             "--tls", "--cafile", self.orderer_ca,

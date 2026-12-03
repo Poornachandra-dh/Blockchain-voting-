@@ -1,0 +1,124 @@
+{
+  "election_id": "live-eval-27b56ba7",
+  "on_chain_checks": {
+    "valid_ballot_committed": true,
+    "double_voting_rejected_on_chain": true,
+    "ballot_stuffing_rejected_on_chain": true,
+    "forged_ed25519_rejected_on_chain": true,
+    "swapped_dleq_rejected_on_chain": true,
+    "finalize_tally_committed": true
+  },
+  "fabric_throughput": [
+    {
+      "c": 1,
+      "tps": 0.45,
+      "mean_ms": 2197.71,
+      "p50_ms": 2197.71,
+      "p95_ms": null,
+      "errors_pct": 0.0
+    },
+    {
+      "c": 10,
+      "tps": 2.16,
+      "mean_ms": 2383.03,
+      "p50_ms": 2427.46,
+      "p95_ms": null,
+      "errors_pct": 0.0
+    },
+    {
+      "c": 25,
+      "tps": 2.67,
+      "mean_ms": 2381.08,
+      "p50_ms": 2354.78,
+      "p95_ms": 2484.63,
+      "errors_pct": 0.0
+    },
+    {
+      "c": 50,
+      "tps": 3.03,
+      "mean_ms": 2374.93,
+      "p50_ms": 2366.14,
+      "p95_ms": 2467.96,
+      "errors_pct": 0.0
+    }
+  ],
+  "docker_stats": [
+    {
+      "container": "dev-peer0.org3.civilsociety.ngo-voting_cc_2.1-77ace2cdb285425768cea7da6e31356fbed554d2137e7fd7d8f4a044f6931ee3",
+      "cpu": "0.00%",
+      "mem": "13.2MiB / 2GiB"
+    },
+    {
+      "container": "dev-peer0.org1.ec.gov-voting_cc_2.1-77ace2cdb285425768cea7da6e31356fbed554d2137e7fd7d8f4a044f6931ee3",
+      "cpu": "0.00%",
+      "mem": "20.79MiB / 2GiB"
+    },
+    {
+      "container": "dev-peer0.org2.observer.org-voting_cc_2.1-77ace2cdb285425768cea7da6e31356fbed554d2137e7fd7d8f4a044f6931ee3",
+      "cpu": "0.00%",
+      "mem": "25.21MiB / 2GiB"
+    },
+    {
+      "container": "aegis_cli",
+      "cpu": "0.00%",
+      "mem": "122.2MiB / 7.748GiB"
+    },
+    {
+      "container": "peer0.org3.civilsociety.ngo",
+      "cpu": "0.70%",
+      "mem": "173.7MiB / 7.748GiB"
+    },
+    {
+      "container": "peer0.org2.observer.org",
+      "cpu": "0.94%",
+      "mem": "162MiB / 7.748GiB"
+    },
+    {
+      "container": "peer0.org1.ec.gov",
+      "cpu": "0.91%",
+      "mem": "207.8MiB / 7.748GiB"
+    },
+    {
+      "container": "orderer.aegis.election",
+      "cpu": "0.14%",
+      "mem": "102.2MiB / 7.748GiB"
+    },
+    {
+      "container": "couchdb2",
+      "cpu": "0.51%",
+      "mem": "71.68MiB / 7.748GiB"
+    },
+    {
+      "container": "couchdb1",
+      "cpu": "0.32%",
+      "mem": "74.51MiB / 7.748GiB"
+    },
+    {
+      "container": "couchdb0",
+      "cpu": "0.70%",
+      "mem": "83.36MiB / 7.748GiB"
+    }
+  ],
+  "on_chain_election": {
+    "election_id": "live-eval-27b56ba7",
+    "title": "Live Fabric 2.5 On-Chain ZKP Evaluation",
+    "candidates": [
+      "Cand0",
+      "Cand1",
+      "Cand2",
+      "NOTA"
+    ],
+    "public_key_n": "17575946828599769137345533105900547759616556315201197428467588738157627944900612623885678011136764119363791317594900037624013515614394423987765401361118328624583311779289493107702176534662379564440309432294014419873471978883849753747658606678226318822842588586645591713838665507354510373825830022559004877938207928279825818895605249542982067617045837163062428442103416799205996676253127957360572142719918772569752646408710400493111409169695409591374239571210523154565120416646280418322221040830609007558050883608119842107205482393273801278249066142202337501944570239123443282860659866051132856172027001627651453887239",
+    "public_key_g": "17575946828599769137345533105900547759616556315201197428467588738157627944900612623885678011136764119363791317594900037624013515614394423987765401361118328624583311779289493107702176534662379564440309432294014419873471978883849753747658606678226318822842588586645591713838665507354510373825830022559004877938207928279825818895605249542982067617045837163062428442103416799205996676253127957360572142719918772569752646408710400493111409169695409591374239571210523154565120416646280418322221040830609007558050883608119842107205482393273801278249066142202337501944570239123443282860659866051132856172027001627651453887240",
+    "authority_pub_key": "7fa6c2d289b6fa73a25b21e7fd8fddfe1f9bce186c17b889ebb50e1415518629",
+    "ballot_count": 87,
+    "merkle_root": "fc56df83a874553e0ae7843d9ce2e6d52e9176abda364728312234d754457ff9",
+    "tally_results": [
+      24,
+      23,
+      20,
+      20
+    ],
+    "status": "TALLIED"
+  }
+}

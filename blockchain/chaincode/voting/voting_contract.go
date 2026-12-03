@@ -415,15 +415,8 @@ func (s *SmartContract) CastBallot(ctx contractapi.TransactionContextInterface, 
 	}
 
 	ballotBytes, _ := json.Marshal(ballot)
-	ballotKey := fmt.Sprintf("BALLOT_%s_%d", electionID, meta.BallotCount+1)
-	if err := ctx.GetStub().PutState(ballotKey, ballotBytes); err != nil {
-		return fmt.Errorf("failed to store ballot: %v", err)
-	}
-
-	// 7. Update Election Ballot Count
-	meta.BallotCount++
-	updatedMetaBytes, _ := json.Marshal(meta)
-	return ctx.GetStub().PutState("ELECTION_"+electionID, updatedMetaBytes)
+	ballotKey := fmt.Sprintf("BALLOT_%s_%s", electionID, nullifier)
+	return ctx.GetStub().PutState(ballotKey, ballotBytes)
 }
 
 // FinalizeTally commits the Merkle root and homomorphic tally totals on-chain under 2-of-3 endorsement
@@ -439,6 +432,10 @@ func (s *SmartContract) FinalizeTally(ctx contractapi.TransactionContextInterfac
 	var results []int
 	if err := json.Unmarshal([]byte(tallyResultsJSON), &results); err != nil {
 		return fmt.Errorf("invalid tally_results JSON: %v", err)
+	}
+	ballots, err := s.QueryAllBallots(ctx, electionID)
+	if err == nil {
+		meta.BallotCount = len(ballots)
 	}
 	meta.MerkleRoot = merkleRoot
 	meta.TallyResults = results

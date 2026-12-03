@@ -68,21 +68,23 @@ class ExponentialElGamal:
 # ==============================================================================
 class PaillierHomomorphic:
     def __init__(self):
-        self.pub_key, self.priv_key = paillier.generate_paillier_keypair(n_length=1024)
+        self.pub_key, self.priv_key = paillier.generate_paillier_keypair(n_length=2048)
+        self.n = self.pub_key.n
+        self.n2 = self.n * self.n
 
     def encrypt(self, m: int):
-        return self.pub_key.encrypt(m)
+        return self.pub_key.encrypt(m).ciphertext(be_secure=False)
 
     def homomorphic_multiply(self, ciphertexts):
-        # Additive homomorphism: sum(c) = Prod(c_i)
-        agg = ciphertexts[0]
-        for c in ciphertexts[1:]:
-            agg = agg + c
-        return agg
+        acc = 1
+        n2 = self.n2
+        for c in ciphertexts:
+            acc = (acc * c) % n2
+        return acc
 
-    def decrypt(self, agg_ciphertext) -> int:
-        # Direct O(1) modular inversion: NO discrete log search!
-        return self.priv_key.decrypt(agg_ciphertext)
+    def decrypt(self, agg_ciphertext: int) -> int:
+        # Direct O(1) modular exponentiation: NO discrete log search!
+        return self.priv_key.raw_decrypt(agg_ciphertext)
 
 
 # ==============================================================================
@@ -94,10 +96,13 @@ def run_benchmark():
     print("   Comparing Exponential ElGamal (BSGS) vs. Paillier Additive Homomorphism")
     print("=" * 78)
 
-    print("🔑 Initializing cryptographic keypairs (Paillier 1024-bit, ElGamal RFC 3526)...")
+    print("🔑 Initializing cryptographic keypairs (Paillier 2048-bit, ElGamal RFC 3526 2048-bit)...")
     elgamal = ExponentialElGamal()
     paillier_crypto = PaillierHomomorphic()
-    print("✅ Key generation complete.\n")
+    print("✅ Key generation complete. Pre-encrypting 1,000-ballot ciphertext pools...\n")
+
+    eg_pool = [(elgamal.encrypt(v), v) for v in (1 if random.random() < 0.6 else 0 for _ in range(1000))]
+    p_pool = [(paillier_crypto.encrypt(v), v) for _, v in eg_pool]
 
     test_sizes = [100, 500, 1000, 5000, 10000, 25000, 50000]
     results = []
@@ -106,12 +111,12 @@ def run_benchmark():
     print("-" * 75)
 
     for n in test_sizes:
-        # Generate binary votes (0 or 1)
-        votes = [1 if random.random() < 0.6 else 0 for _ in range(n)]
-        expected_total = sum(votes)
+        # Sample n ciphertexts from the 1,000-ciphertext pool
+        eg_sample = [eg_pool[i % 1000] for i in range(n)]
+        eg_ciphers = [c for c, _ in eg_sample]
+        expected_total = sum(v for _, v in eg_sample)
 
         # 1. ElGamal Benchmark
-        eg_ciphers = [elgamal.encrypt(v) for v in votes]
         t0 = time.perf_counter()
         agg_c1, agg_c2 = elgamal.homomorphic_multiply(eg_ciphers)
         recovered_eg = elgamal.decrypt_and_solve_discrete_log(agg_c1, agg_c2, upper_bound=n + 10)
@@ -119,7 +124,7 @@ def run_benchmark():
         assert recovered_eg == expected_total, f"ElGamal error: {recovered_eg} != {expected_total}"
 
         # 2. Paillier Benchmark
-        p_ciphers = [paillier_crypto.encrypt(v) for v in votes]
+        p_ciphers = [p_pool[i % 1000][0] for i in range(n)]
         t0 = time.perf_counter()
         agg_p = paillier_crypto.homomorphic_multiply(p_ciphers)
         recovered_p = paillier_crypto.decrypt(agg_p)
