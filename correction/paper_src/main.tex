@@ -192,7 +192,7 @@ We ran the initial Python microbenchmarks on an eight-core Apple M-series host w
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.86\textwidth]{fig4-benchmarks.png}
-\caption{System measurements. (a) Paillier aggregation and decryption time for $K=1$. (b) Fabric confirmation latency pooled over three trials with an eight-worker cap. Boxes show the middle 50\% and median, whiskers use the 1.5-IQR rule, circles denote outliers, and diamonds mark P95.}
+\caption{(a) Paillier aggregation and decryption time ($K=1$). (b) Fabric confirmation latency by batch size across three trials.}
 \label{fig:bench}
 \end{figure*}
 
@@ -269,7 +269,7 @@ $C$ & TPS range & Mean (ms) & P50 (ms) & P95 (ms) & Errors\\
 \subsection{Throughput and Latency}
 We ran three trials on Fabric~2.5 with \texttt{voting\_cc} v2.4 and at most eight workers. Each trial committed 115 timed ballots plus one initial ballot. Every timed submission succeeded. Table~\ref{tab:tput} gives the throughput range across trials and latency statistics pooled by batch size. At batch size 50, the 150 confirmation samples yielded a P95 of 2525.27~ms.
 
-Median confirmation time stayed near 2.4~s for batch sizes 10, 25, and 50, but P95 ranged from 2.41 to 2.55~s (Fig.~\ref{fig:bench}(b)). The eight-worker cap means the largest batch includes queued submissions.
+Median confirmation time stayed near 2.4~s for batch sizes 10, 25, and 50, but P95 ranged from 2.41 to 2.55~s (Fig.~\ref{fig:bench}(b)). Each box shows the median and middle 50\% of the latencies. Whiskers follow the 1.5-IQR rule, circles show outliers, and diamonds mark P95. The eight-worker cap means the largest batch includes queued submissions.
 
 \subsection{Tally Verification}
 All three live integration tests passed in 19.89~seconds. In the end-to-end test, the gateway rejected an ineligible account and issued one credential in response to two competing requests. A fresh issuer process returned the same credential on retry. After an encrypted ballot was committed and tallied, a separate verifier queried a Fabric peer and checked the totals against the recomputed aggregate. In additional tests with generated records, the verifier accepted a correct tally and rejected missing or duplicated ballots, a modified ciphertext, an incorrect total, and an invalid proof.
