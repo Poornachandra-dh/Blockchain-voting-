@@ -30,7 +30,7 @@
 \maketitle
 
 \begin{abstract}
-An encrypted ballot is useful only if the election system can establish that it was cast under an authorised credential, contains a valid choice, and contributes to the published tally. We implement these checks on Hyperledger Fabric~2.5 using three organisations and a two-of-three endorsement policy. A Chaum--Pedersen proof links an election-specific nullifier to the voter key certified by an Ed25519 signature. Chaincode verifies this link and records the nullifier as spent when it accepts a ballot. The browser encrypts the selection with Paillier and proves that it encodes exactly one choice. The tally service aggregates the encrypted selections by candidate and publishes a proof of aggregate decryption. Three live Fabric trials committed 348 ballots, including 345 timed submissions with zero errors. At batch size 50, throughput ranged from 3.00 to 3.02 transactions per second and pooled confirmation latency was 2.53 seconds at the 95th percentile. Median credential-binding generation and verification times were 16.47 and 67.22 milliseconds in a separate experiment. A synthetic roll and durable issuance enforce one credential per eligible account per election. Issuer unlinkability and independent key custody remain open.
+How can an election accept a confidential ballot and still check who is eligible to cast it, whether it contains a valid selection, and whether it is counted correctly? We implemented a voting system on Hyperledger Fabric~2.5 that separates these checks. An authority issues one Ed25519 credential per eligible account and election on a synthetic roll. A Chaum--Pedersen proof ties the election nullifier to the certified key, so the chaincode can reject reuse of that credential without learning the voter's secret. The browser encrypts the selection with Paillier and proves that it contains exactly one choice. At tally time, the service combines the ciphertexts by candidate and publishes a proof for the aggregate decryption. Three live trials committed 348 ballots, including 345 timed submissions with zero errors. At a batch size of 50, throughput ranged from 3.00 to 3.02 transactions per second, and the pooled 95th-percentile confirmation latency was 2.53 seconds. In separate measurements, median credential-binding proof generation and verification took 16.47 and 67.22~ms. The system was evaluated on one host. Issuer unlinkability and independent key custody remain open.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -38,9 +38,9 @@ E-voting, Hyperledger Fabric, credential-bound nullifier, zero-knowledge proof, 
 \end{IEEEkeywords}
 
 \section{Introduction}
-An electronic voting system must admit authorised voters, validate their choices, and produce a checkable tally while keeping individual selections confidential. These requirements span registration, ballot validation, recording, and counting. Hyperledger Fabric provides a permissioned ledger with configurable endorsement policies for the recording layer \cite{fabric}.
+A voter should be able to check that an encrypted ballot was recorded. An election authority must also check that the ballot comes from an eligible account and that the account cannot vote twice. The system must make these checks while keeping individual choices confidential. We use Hyperledger Fabric to record accepted ballots and require endorsement from two of three organisations \cite{fabric}.
 
-The system integrates these layers for single-choice elections and has four design objectives:
+We designed the system for single-choice elections with four objectives:
 \begin{enumerate}
 \item Check authenticated accounts against a synthetic roll, issue one durable credential per account and election, and omit legal voter identifiers from ballot records.
 \item Bind each election nullifier to a certified key and reject duplicate submissions through an atomic spent-nullifier check.
@@ -49,9 +49,9 @@ The system integrates these layers for single-choice elections and has four desi
 \end{enumerate}
 
 \section{Related Work}\label{sec:related}
-Each classical building block leaves a gap. Chaum's blind signatures let an authority certify a token without seeing it \cite{chaum}, but they target payments and neither confine a token to one election nor detect reuse. P-signatures give anonymous credentials whose possession can be proved without revealing them \cite{psig}; the election-specific nullifier is left to the implementer. Paillier's additively homomorphic cryptosystem \cite{paillier} supports tallying over ciphertexts but cannot show that a ciphertext encodes a valid candidate. The NIST digital identity guidelines \cite{nist} cover verifying a voter, not making an authenticated person an unlinkable participant.
+Blind signatures allow an authority to sign a token without seeing its contents \cite{chaum}. P-signatures let a user prove possession of a credential without disclosing it \cite{psig}. In an election, a credential must also be scoped to a particular contest and linked to a rule for rejecting duplicate votes. Identity proofing, covered by the NIST guidelines \cite{nist}, addresses who can receive a credential. Paillier encryption provides the arithmetic needed to add encrypted votes \cite{paillier}. A separate proof is needed to establish that each encrypted ballot contains a valid choice.
 
-Paillier voting with shared decryption is well established. Fouque, Poupard, and Stern proposed the first threshold variant and named voting as its main use \cite{fouque}; Damg\aa rd and Jurik extended the cryptosystem and its threshold version \cite{damgard}; and Baudron et al.\ built a full multi-candidate election protocol with authorities, ballot-validity proofs, and partial tallies \cite{baudron}. These schemes predate permissioned ledgers and decrypt without ever gathering the key in one place, which is stronger than the plain Shamir reconstruction used here (Section~\ref{sec:security}).
+Fouque, Poupard, and Stern proposed shared Paillier decryption for voting \cite{fouque}. Damg\aa rd and Jurik extended the cryptosystem and its threshold version \cite{damgard}, and Baudron et al.\ combined ballot-validity proofs with partial tallies for a multi-candidate election \cite{baudron}. Those designs keep the decryption key distributed. Our implementation reconstructs the exponent from shares in one backend process, as discussed in Section~\ref{sec:security}.
 
 Permissioned voting systems combine these primitives with ledger-based recording. Jung et al.\ \cite{jung} demonstrate encrypted tallying, anonymous credential extensions, and coercion-mitigation mechanisms on Fabric. Table~\ref{tab:related} summarises these and other design choices in prior work.
 
@@ -78,10 +78,10 @@ Tso et al.\ \cite{tso} & Smart contracts with oblivious transfer & Interactive r
 
 \section{Preliminaries and Threat Model}\label{sec:prelim}
 \subsection{Threat Model}
-The consortium has three organisations: the Election Commission (O1), a Party Observer (O2), and a Civil Society organisation (O3). The adversary is active and may (i) control one organisation, honest-but-curious or fully malicious, and try to decrypt votes or alter state alone (the endorsement policy requires two organisations; key custody is simulated in one process); (ii) monitor all gRPC and HTTP traffic; or (iii) act as a dishonest voter who casts several ballots or submits an out-of-range vector such as $[100,0,0,0]$. We assume no two organisations collude. Coercion resistance, Byzantine fault-tolerant (BFT) ordering, and network-level metadata are out of scope.
+The consortium represents an Election Commission (O1), a Party Observer (O2), and a Civil Society organisation (O3). We consider a dishonest voter who resubmits a ballot or encrypts an invalid choice, an observer who monitors gRPC or HTTP traffic, and a malicious or curious organisation. The endorsement policy assumes that two organisations do not collude. The single-host deployment simulates separate key custodians in one process. Coercion resistance, Byzantine fault-tolerant ordering, and protection of network metadata are outside the scope of this study.
 
 \subsection{Paillier Encryption}
-Take large primes $p$ and $q$, set $n=pq$ and $\lambda=\operatorname{lcm}(p-1,q-1)$, and fix the generator $g=n+1$. The public key is $(n,g)$ and the private key is $(\lambda,\mu)$, with
+Let $p$ and $q$ be large primes, $n=pq$, $\lambda=\operatorname{lcm}(p-1,q-1)$, and $g=n+1$. The public key is $(n,g)$ and the private key is $(\lambda,\mu)$, where
 \begin{equation}
 \mu=\bigl(L(g^{\lambda}\bmod n^{2})\bigr)^{-1}\bmod n,\quad L(u)=(u-1)/n.
 \end{equation}
@@ -97,17 +97,17 @@ and a single modular exponentiation then yields the total:
 \begin{equation}
 T_k=L\bigl(C_{\mathrm{agg}}[k]^{\lambda}\bmod n^{2}\bigr)\cdot\mu\bmod n.
 \end{equation}
-The totals must stay below $n$, which any realistic electorate satisfies. Paillier ciphertexts are semantically secure under the decisional composite residuosity (DCR) assumption.
+Each candidate total must be less than $n$. Paillier ciphertexts are semantically secure under the decisional composite residuosity (DCR) assumption.
 
 \subsection{Credential-Bound Nullifier}
-Registration gives each voter an authority-certified Ed25519 signature over their discrete-log public key $pk_v = g^{sk_v} \bmod p$ in the RFC~3526 2048-bit MODP group of prime order $q = (p-1)/2$. For election $E$, an election-specific subgroup generator $h_E$ is derived deterministically, and the client computes
+The authority signs the voter's public key $pk_v=g^{sk_v}\bmod p$ with Ed25519. The public key belongs to the prime-order subgroup of the RFC~3526 2048-bit MODP group, with $q=(p-1)/2$. Given the election identifier $E$, the client derives a subgroup generator $h_E$ and computes
 \begin{equation}
 \begin{split}
 NF_{\mathrm{point}} &= h_E^{sk_v} \bmod p,\\
 NF &= \mathrm{SHA256}\bigl(\mathsf{tag}_{\mathrm{NF}}\,\Vert\,E\,\Vert\,NF_{\mathrm{point}}\bigr).
 \end{split}
 \end{equation}
-Here $\mathsf{tag}_{\mathrm{NF}}$ denotes the fixed nullifier domain tag. Because the Ed25519 credential fixes $pk_v$, each certified key has one canonical nullifier per election. The client attaches a Chaum--Pedersen DLEQ proof $\pi_{\mathrm{bind}}$ proving $\log_g(pk_v) = \log_{h_E}(NF_{\mathrm{point}})$ without revealing $sk_v$: given random $w \in \mathbb{Z}_q^*$, $t_1 = g^w \bmod p$, $t_2 = h_E^w \bmod p$, challenge $c$, and response $r = w + c\cdot sk_v \bmod q$, verifiers check $g^r \equiv t_1 \cdot pk_v^c \pmod p$ and $h_E^r \equiv t_2 \cdot NF_{\mathrm{point}}^c \pmod p$. The verifier can check this binding without learning the secret scalar.
+The fixed tag $\mathsf{tag}_{\mathrm{NF}}$ identifies the nullifier hash domain. Each certified key has one canonical nullifier per election. The client proves that the same secret is used in $pk_v$ and $NF_{\mathrm{point}}$ by showing equality of their discrete logarithms, abbreviated DLEQ. It samples $w\in\mathbb{Z}_q^*$ and computes $t_1=g^w\bmod p$ and $t_2=h_E^w\bmod p$. Given challenge $c$, it returns $r=w+c\cdot sk_v\bmod q$. The verifier checks $g^r\equiv t_1\cdot pk_v^c\pmod p$ and $h_E^r\equiv t_2\cdot NF_{\mathrm{point}}^c\pmod p$. These checks bind the nullifier to the public key without revealing $sk_v$.
 
 \subsection{1-of-$K$ Validity Proof}
 To block ballot stuffing, the client must prove that each $v_k\in\{0,1\}$ and that $\sum_k v_k=1$. We implement the algebraic disjunctive $\Sigma$-protocol of Cramer, Damg\aa rd, and Schoenmakers (CDS94) \cite{cds} over $\mathbb{Z}_{n^2}^*$, rendered non-interactive via Fiat--Shamir with a 128-bit challenge space, together with a Schnorr $n$-th root proof that $\bigl(\prod_{k=0}^{K-1} c_k\bigr)\cdot g^{-1} = R^n \bmod n^2$. For each candidate $k$, the verifier checks $(e_{k,0} + e_{k,1}) \bmod 2^{128} = e_k$, $z_{k,0}^n \equiv a_{k,0} \cdot c_k^{e_{k,0}} \pmod{n^2}$, and $z_{k,1}^n \equiv a_{k,1} \cdot (c_k \cdot g^{-1})^{e_{k,1}} \pmod{n^2}$, plus the sum-to-1 equation $z_{\mathrm{sum}}^n \equiv a_{\mathrm{sum}} \cdot Y_{\mathrm{sum}}^{e_{\mathrm{sum}}} \pmod{n^2}$. Both the FastAPI gateway and the Go chaincode execute this full algebraic verification.
@@ -122,13 +122,13 @@ An organisation holding only its own share learns nothing about $\lambda$.
 
 
 \section{System Architecture and Methodology}\label{sec:arch}
-Fig.~\ref{fig:arch} shows the seven tiers. Tier~1 is a React/Vite web application that draws randomness from the browser's Web Crypto interface (\texttt{crypto.getRandomValues()}), encrypts the ballot vector with Paillier and builds both proofs; plaintext choices therefore never leave the device. Tier~2 is an asynchronous FastAPI gateway. It checks the payload schema and verifies $\pi_{\mathrm{sel}}$ and $\pi_{\mathrm{bind}}$ before proposing any transaction. The gateway reaches Fabric through peer CLI subprocess calls; a gRPC SDK pool is planned for production.
+Fig.~\ref{fig:arch} follows a ballot from the browser to the tally. The React/Vite client uses Web Crypto for randomness, encrypts the ballot with Paillier, and constructs the two proofs. The FastAPI gateway checks the request and verifies $\pi_{\mathrm{sel}}$ and $\pi_{\mathrm{bind}}$ before submitting it through the Fabric peer CLI.
 
-Tier~3 is the Fabric~2.5 network: one Raft orderer (crash-fault-tolerant consensus) and one endorsing peer per organisation (\texttt{peer0.org1}--\texttt{peer0.org3}) on one channel, under the policy \texttt{OutOf(2, Org1, Org2, Org3)}. Identities are X.509 certificates from each organisation's Membership Service Provider (MSP).
+The Fabric network uses one Raft orderer and one endorsing peer per organisation on a shared channel. Two of the three organisations must endorse a transaction. Each organisation uses X.509 identities issued through its Membership Service Provider (MSP).
 
-Tier~4 is the Go chaincode \texttt{voting\_cc}. Its \texttt{CastBallot} function atomically (i)~checks that the election status is \texttt{ACTIVE}, (ii)~checks that \texttt{NULLIFIER\_\{electionID\}\_\{nullifier\}} is absent, (iii)~verifies the Ed25519 authority credential signature, (iv)~verifies the Chaum--Pedersen DLEQ binding proof $\pi_{\mathrm{bind}}$, (v)~verifies the algebraic Paillier CDS94 1-of-$K$ proof $\pi_{\mathrm{sel}}$, (vi)~marks the nullifier \texttt{SPENT}, and (vii)~persists the ballot and proofs. Fabric's concurrency control then rejects any two transactions that write the same nullifier key. The chaincode also implements \texttt{InitElection}, \texttt{FinalizeTally} (committing the Merkle root and tally totals under 2-of-3 endorsement), \texttt{QueryElection}, and \texttt{QueryAllBallots}. In Tier~5, Fabric stores blocks in its file-based block ledger and world state in per-organisation CouchDB instances.
+The Go chaincode \texttt{voting\_cc} checks that the election is active and the nullifier is unused. It verifies the Ed25519 credential and both proofs, then records the ballot and marks the nullifier spent in the same transaction. If concurrent proposals attempt to spend the same nullifier, Fabric's concurrency checks prevent both from committing. Fabric stores transaction blocks in the ledger and uses per-organisation CouchDB instances for world state.
 
-Tier~6 multiplies the accepted ciphertexts per candidate and decrypts with the key rebuilt from two shares. Tier~7 builds a Merkle tree \cite{merkle} over the accepted ballots, so any observer can check a single ballot with $O(\log_2 N)$ hashes. Three auditor objects in one backend run six checks over its accepted-ballot records: ballot validity, nullifier uniqueness, accepted-ballot count, ledger integrity, aggregate correctness and tally consistency, signing findings with Ed25519 (X.509 MSP signing and independent querying of the full Fabric ledger are future work). The gateway authenticates accounts with JWT sessions and checks eligibility against a separate synthetic roll. Self-registration does not grant eligibility. The identity and voting layers omit legal voter identifiers from the ledger; only the Ed25519-signed public key $pk_v$ passes between them.
+The tally service multiplies the ciphertexts for each candidate and decrypts the aggregates with the exponent reconstructed from two shares. A Merkle tree supports ballot inclusion checks with $O(\log_2 N)$ hashes \cite{merkle}. Three auditor objects in the same backend check ballot validity, nullifier uniqueness, ballot count, ledger integrity, aggregate correctness, and tally consistency against the backend's records. They sign their findings with Ed25519. The gateway uses JWT sessions and checks the synthetic roll before issuing credentials. Self-registered accounts do not gain voting eligibility.
 
 \begin{figure*}[!t]
 \centering
@@ -145,17 +145,17 @@ Tier~6 multiplies the accepted ciphertexts per candidate and decrypts with the k
 \end{figure*}
 
 \section{Voting Protocol}\label{sec:proto}
-The protocol runs in the five phases of Fig.~\ref{fig:seq}.
+Fig.~\ref{fig:seq} traces the five steps from registration to audit.
 
-\textit{Registration.} The gateway checks the authenticated account against the synthetic roll and signs its discrete-log public key $pk_v = g^{sk_v} \bmod p$ using Ed25519. A private SQLite transaction enforces a unique voter--election pair. Retrying with the same key returns the stored credential; requesting a different key is rejected.
+\textit{Registration.} The gateway checks the authenticated account against the synthetic roll and signs the public key $pk_v$ with Ed25519. A private SQLite transaction limits issuance to one credential per voter and election. A retry with the original key returns the stored credential. A request with a different key is rejected.
 
-\textit{Encryption and proofs.} On the voter's device, the client draws a random $r_k$ per candidate, encrypts the vector by (2), builds algebraic CDS94 $\pi_{\mathrm{sel}}$, and derives $NF$ by (5) together with DLEQ $\pi_{\mathrm{bind}}$.
+\textit{Encryption and proofs.} The browser draws fresh randomness for each candidate and encrypts the vector using (2). It generates the CDS94 ballot proof $\pi_{\mathrm{sel}}$, derives $NF$ using (5), and produces the binding proof $\pi_{\mathrm{bind}}$.
 
-\textit{Submission.} The gateway validates the schema and verifies the Ed25519 signature, $\pi_{\mathrm{sel}}$, and $\pi_{\mathrm{bind}}$. Only then does it submit the endorsement proposal for \texttt{CastBallot}, which re-verifies Ed25519, $\pi_{\mathrm{bind}}$, and $\pi_{\mathrm{sel}}$ on-chain, checks election status and nullifier uniqueness, marks the nullifier spent, and stores the ballot. After two of three endorsements, the Raft orderer sequences the transaction and the block is committed.
+\textit{Submission.} The gateway checks the format, signature, and proofs and submits the request to \texttt{CastBallot}. The endorsing peers repeat the cryptographic checks, confirm the election is open, and check the nullifier. The orderer sequences the endorsed transaction, and Fabric validates it before commitment.
 
-\textit{Tally.} When voting closes, ciphertexts are multiplied per candidate by (3), decrypted by (4) with the key rebuilt from two shares by (6), and accompanied by a public $n$-th root tally-decryption ZKP. Only aggregates are decrypted.
+\textit{Tally.} Once voting closes, the service combines the encrypted ballots using (3) and decrypts each candidate aggregate using (4). It reconstructs the exponent from two shares as in (6) and publishes an $n$-th root proof of aggregate decryption.
 
-\textit{Audit.} In Fabric-backed mode, \texttt{FinalizeTally} commits the supplied totals and Merkle root. Backend auditors verify decryption against their local aggregate, and voters can request a Merkle inclusion proof. Chaincode does not verify the tally proof or recompute the aggregate.
+\textit{Audit.} In Fabric-backed mode, \texttt{FinalizeTally} records the supplied totals and Merkle root. Backend auditors check the tally proof against their local aggregate, and voters can request a Merkle inclusion proof. The separate verifier described below checks the tally using records returned by a Fabric peer.
 
 \section{Security Analysis}\label{sec:security}
 Fig.~\ref{fig:threats} lists each threat with its countermeasure and outcome.
@@ -167,24 +167,24 @@ Fig.~\ref{fig:threats} lists each threat with its countermeasure and outcome.
 \label{fig:threats}
 \end{figure*}
 
-\textit{Double voting.} The nullifier $NF = \mathrm{SHA256}(\mathsf{tag}_{\mathrm{NF}}\,\Vert\,E\,\Vert\,h_E^{sk_v}\bmod p)$ is uniquely determined by the voter's Ed25519-certified key $pk_v$, so repeated attempts yield the same value, which the chaincode rejects atomically. A value computed from another secret fails the Chaum--Pedersen DLEQ proof $\pi_{\mathrm{bind}}$ on-chain.
+\textit{Double voting.} The same certified key and election identifier produce the same nullifier. Once that nullifier has been spent, chaincode rejects a second submission. A nullifier derived from a different secret cannot pass the binding check for the original credential.
 
-\textit{Ballot stuffing.} A vector such as $[100,0,0,0]$ cannot carry a valid algebraic CDS94 disjunctive proof and sum-to-1 proof, so both the gateway and the endorsing peers (\texttt{voting\_cc}) reject it during endorsement before ordering.
+\textit{Ballot stuffing.} A vector such as $[100,0,0,0]$ fails the one-choice requirement. The gateway and endorsing peers check the CDS94 proof so that invalid ballots fail before ordering.
 
-\textit{Deanonymisation.} Ballots are Paillier ciphertexts, semantically secure under the DCR assumption. The ledger holds the ciphertext vector, nullifier, and DLEQ proof (including $pk_v$), with no legal voter identifier. Because the authority signs $pk_v$ at registration, issuer unlinkability against a curious authority remains open (e.g., via blind or PS/BBS+ credentials).
+\textit{Ballot privacy.} The ledger records encrypted choices, a nullifier, and a proof containing $pk_v$. Under the DCR assumption, the ciphertexts hide individual selections. The issuer sees $pk_v$ at registration and can recognise it in the proof. The ledger omits legal voter identifiers, but the design does not provide unlinkability from the issuer.
 
-\textit{Key compromise.} This is the weakest part of the design. One share cannot decrypt alone, but during the tally the rebuilt key exists briefly at the combining party, and two colluding organisations could decrypt individual ballots. True threshold Paillier decryption \cite{fouque,damgard} avoids reconstruction and is the most direct improvement; for now it is a trust assumption.
+\textit{Key compromise.} A single Shamir share reveals no information about the exponent. In this deployment, the backend holds all three shares and reconstructs the exponent for tallying. An attacker who compromises that process could decrypt individual ballots. Distributed threshold Paillier would keep the exponent from being reconstructed in one place \cite{fouque,damgard}.
 
-\textit{Tally manipulation.} Aggregation is a deterministic product over recorded ciphertexts, so each organisation can recompute it and compare with the published totals; a wrong total, removed ballot, or altered block is visible to all three.
+\textit{Tally manipulation.} A verifier can recompute the aggregate from the ballots returned by a Fabric peer and check it against the published totals. This detects inconsistencies in the supplied records and totals, provided the peer returns the complete ballot set.
 
 We have not produced a formal security proof, and our evaluation covers a small network only.
 
 \section{Experimental Results and Discussion}\label{sec:eval}
 \subsection{Experimental Setup}
-Earlier primitive and tally microbenchmarks used an Apple M-series host (8 cores, 16~GiB RAM). The live Fabric run used an Apple M5 (10 cores, 16~GiB RAM), Docker 29.9.3, and Fabric 2.5.16. Both evaluations used 2048-bit Paillier keys ($n^2$ 4096-bit) and the RFC~3526 2048-bit MODP group. Microbenchmarks used $N=200$ iterations, and live Fabric tests used batch sizes $C$ from 1 to 50. The testbed uses the following deployment configuration.
+We ran the initial Python microbenchmarks on an eight-core Apple M-series host with 16~GiB of RAM. The live trials used a ten-core Apple M5 with 16~GiB of RAM, Docker 29.9.3, and Fabric 2.5.16. We used a 2048-bit Paillier modulus and the RFC~3526 2048-bit MODP group. The initial microbenchmarks used 200 iterations. For the live trials we varied the submission batch size from 1 to 50.
 \begin{enumerate}[1)]
-\item \textit{Threshold ceremony.} $\lambda$ is split $(2,3)$ over $\mathbb{F}_P$ into three authority objects in one backend process and reconstructed from two authority-signed shares at tally, accompanied by a public $n$-th root tally-decryption ZKP; true threshold Paillier without reconstruction remains future work (Section~\ref{sec:security}).
-\item \textit{Single-machine evaluation.} The live Fabric consortium ran on one host (one orderer, three peers, three CouchDB instances, and a CLI). The runner prepared encrypted ballots and proofs before timing submissions. Table~\ref{tab:crypto} reports Python 2048-bit primitive microbenchmarks, while Table~\ref{tab:tput} reports live end-to-end Fabric block-finalisation measurements (\texttt{--waitForEvent}) for batch sizes $C=1$--$50$.
+\item \textit{Tally setup.} Three authority objects in one backend hold the Shamir shares. The tally service uses two signed shares to reconstruct $\lambda$ and produces a public $n$-th root proof of aggregate decryption.
+\item \textit{Fabric setup.} An orderer, three peers, three CouchDB instances, and a CLI ran on the same host. We prepared encrypted ballots and proofs before timing submission and confirmation.
 \end{enumerate}
 
 
@@ -211,7 +211,7 @@ Merkle leaf-to-root verification & 0.0035 & 0.0035\\
 \end{table}
 
 \subsection{Cryptographic Cost}
-With 2048-bit Paillier ($n^2$ 4096-bit), algebraic CDS94 1-of-$K$ proof generation (638.01~ms) and verification (638.89~ms) dominate the per-ballot cost, followed by four-candidate Paillier encryption (259.11~ms) and Chaum--Pedersen DLEQ nullifier binding (Table~\ref{tab:crypto}). In a separate experiment, three trials of 30 samples used the client generator under Node.js~26 and the Python~3.9 verifier. Pooled medians were 16.47~ms to generate and 67.22~ms to verify (P95: 16.81 and 67.75~ms). Trial mean ranges were 16.46--16.62~ms and 67.21--67.73~ms, respectively.
+In the initial Python measurements, generating and verifying a four-choice CDS94 proof took about 638~ms each. Encrypting the four-component ballot vector took 259.11~ms on average (Table~\ref{tab:crypto}). We measured the nullifier proof separately in three trials of 30 samples. Using the production client code under Node.js~26, the pooled generation median was 16.47~ms (P95: 16.81~ms). The Python~3.9 gateway verifier took 67.22~ms at the median (P95: 67.75~ms). The trial means ranged from 16.46 to 16.62~ms for generation and from 67.21 to 67.73~ms for verification.
 
 \subsection{Homomorphic Tally Scaling}
 Table~\ref{tab:tally} and Fig.~\ref{fig:bench}(a) report Paillier aggregation and direct decryption for $K=1$. The measured total grew from 20.69~ms at 100 encrypted ballots to 1479.96~ms at 50,000. At a fixed key size, decryption of a single aggregate is independent of $N$. Batch aggregation processes $NK$ ciphertexts, and decryption processes $K$ aggregates. The measured times exclude share collection, proof generation, and ledger finalisation.
@@ -224,7 +224,7 @@ Table~\ref{tab:tally} and Fig.~\ref{fig:bench}(a) report Paillier aggregation an
 \end{figure*}
 
 \subsection{Attack Resilience}
-We ran 500 repeated rejection checks at the application verifier for two fixed attack cases (the same duplicate-nullifier submission and the same $[100,0,0,0]$ ciphertext/proof pair, 100\% rejected) and verified live on-chain rejection on \texttt{voting\_cc} (\texttt{peer0.org1}, \texttt{peer0.org2}): duplicate nullifiers (\texttt{DOUBLE\_VOTING\_ERROR}), $[100,0,0,0]$ ballot-stuffing vectors (\texttt{ZKP\_VERIFICATION\_ERROR}), forged Ed25519 credentials, and swapped DLEQ nullifiers (\texttt{CREDENTIAL\_BINDING\_ERROR}) were all rejected on-chain before ordering.
+The gateway rejected 500 repetitions each of two fixed inputs: a duplicate-nullifier submission and a ciphertext/proof pair for the invalid vector $[100,0,0,0]$. Live checks also rejected duplicate nullifiers, the invalid ballot, forged Ed25519 credentials, and mismatched DLEQ nullifiers. The endorsing peers rejected those submissions before ordering.
 
 \begin{table}[!t]
 \caption{Paillier Aggregation and Decryption Time ($K=1$)}
@@ -265,16 +265,16 @@ $C$ & TPS range & Mean (ms) & P50 (ms) & P95 (ms) & Errors\\
 \end{table}
 
 \subsection{Throughput and Latency}
-Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) summarise three trials on Fabric~2.5 with \texttt{voting\_cc} v2.4. Each committed 115 timed ballots and one initial ballot. The runner used batch sizes from 1 to 50 with an eight-worker cap and awaited commit events. We report the range of trial throughput and pool confirmation latencies across trials. At batch size 50, the P95 was 2525.27~ms across 150 samples. All timed submissions succeeded.
+We ran three trials on Fabric~2.5 with \texttt{voting\_cc} v2.4 and at most eight workers. Each trial committed 115 timed ballots plus one initial ballot. Every timed submission succeeded. Table~\ref{tab:tput} gives the throughput range across trials and latency statistics pooled by batch size. At batch size 50, the 150 confirmation samples yielded a P95 of 2525.27~ms.
 
 \subsection{Tally Verification}
-All three live integration tests passed in 19.89 seconds. The end-to-end test rejected an ineligible account, accepted one of two competing credential requests, and recovered the same credential in a fresh issuer process. It then committed an encrypted ballot, finalised the tally, and ran the verifier in a separate process. The verifier recomputed the aggregate from the peer's ballot records and confirmed that the published totals matched the aggregate. With generated test records, it accepted a valid tally and rejected missing or duplicate ballots, an altered ciphertext, an incorrect total, and an invalid decryption proof.
+All three live integration tests passed in 19.89~seconds. In the end-to-end test, the gateway rejected an ineligible account and issued one credential in response to two competing requests. A fresh issuer process returned the same credential on retry. After an encrypted ballot was committed and tallied, a separate verifier queried a Fabric peer and checked the totals against the recomputed aggregate. In additional tests with generated records, the verifier accepted a correct tally and rejected missing or duplicated ballots, a modified ciphertext, an incorrect total, and an invalid proof.
 
 \section{Limitations and Availability}
-Local eligibility tests cover ineligible accounts, concurrent issuance, and restart-safe retries. The live throughput workload starts with prepared credentials. The synthetic roll does not establish real-world voter eligibility. The issuer can correlate issued keys with the on-chain credential proof. All three Shamir shares reside in one backend process, where the key is reconstructed for tallying. One Raft orderer and a single host limit the scope of the availability and performance results. A separate verifier queries finalized metadata and ballot records from a selected Fabric peer, validates each ballot proof, recomputes the aggregate, and checks the published decryption proof against the ledger totals. It relies on that peer for completeness rather than independently validating block history. The repository provides the implementation and raw live-run measurements.\footnote{\url{https://github.com/Poornachandra-dh/Blockchain-voting-}}
+A synthetic electoral roll let us test eligibility checks and durable issuance without enrolling real voters. The throughput measurements start with prepared credentials. All three decryption shares reside in one backend process, and the issuer can link credentials to the public keys in ballot proofs. The verifier checks ballot proofs and recomputes the aggregate using records supplied by a selected peer. It depends on that peer for a complete ballot set. The one-host, one-orderer setup limits what the results show about availability and scale. The repository contains the implementation and raw measurements.\footnote{\url{https://github.com/Poornachandra-dh/Blockchain-voting-}}
 
 \section{Conclusion}\label{sec:concl}
-The system combines election-scoped credential binding, one-choice proofs over encrypted ballots, homomorphic candidate tallying, and Fabric-backed ballot recording. The live trials committed 348 ballots and reached 3.00--3.02 transactions per second at batch size 50. The rejection checks and timing results characterise single-host operation. Future work includes independent eligibility proofing, issuer-unlinkable credentials, distributed threshold decryption, and verification against authenticated block history.
+We implemented credential issuance, encrypted ballot validation, and aggregate tallying on a permissioned Fabric network. Binding the nullifier to the certified key gives chaincode a consistent way to reject duplicate submissions. A separate verifier can check the tally against the ballots it receives from a Fabric peer. Across three live trials the system committed 348 ballots and reached 3.00--3.02 transactions per second at batch size 50. Future work will address real-world eligibility proofing, issuer unlinkability, independent key custody, and verification from authenticated block history.
 
 \section*{Acknowledgment}
 We thank Dr.\ T.\ S.\ Prabhakar, Associate Professor and Head, Dept.\ of Information Science and Engineering, P.E.S. College of Engineering, Mandya, for his guidance.
