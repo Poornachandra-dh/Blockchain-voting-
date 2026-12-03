@@ -112,7 +112,6 @@ def run_performance_benchmarks():
     ballot1 = BallotSubmission(
         election_id=election_id,
         nullifier=nf,
-        candidate_index=0,
         encrypted_vector=enc_v,
         zkp_proof=zkp,
         binding_proof=binding
@@ -165,7 +164,6 @@ def run_performance_benchmarks():
             b = BallotSubmission(
                 election_id=election_id,
                 nullifier=v_nf,
-                candidate_index=1,
                 encrypted_vector=v_enc,
                 zkp_proof=v_zkp,
                 binding_proof=v_bind
@@ -187,16 +185,17 @@ def run_performance_benchmarks():
         total_wall_time = time.perf_counter() - t0_total
         tps = c / max(total_wall_time, 0.0001)
         mean_lat = statistics.mean(latencies) if latencies else 0
-        p95_lat = statistics.quantiles(latencies, n=20)[18] if len(latencies) >= 20 else mean_lat
+        p95_lat = round(statistics.quantiles(latencies, n=20)[18], 2) if len(latencies) >= 20 else None
         err_rate = (errors / c) * 100.0
 
-        print(f"  • Concurrency C={c:<4} | TPS: {tps:<6.2f} | Mean Latency: {mean_lat:<7.2f} ms | P95: {p95_lat:<7.2f} ms | Errors: {err_rate}%")
+        p95_str = f"{p95_lat:.2f} ms" if p95_lat is not None else "N/A (n<20)"
+        print(f"  • Concurrency C={c:<4} | TPS: {tps:<6.2f} | Mean Latency: {mean_lat:<7.2f} ms | P95: {p95_str} | Errors: {err_rate}%")
 
         throughput_results.append({
             "concurrent_voters": c,
             "tps": round(tps, 2),
             "mean_latency_ms": round(mean_lat, 2),
-            "p95_latency_ms": round(p95_lat, 2),
+            "p95_latency_ms": p95_lat,
             "error_rate_pct": err_rate
         })
 

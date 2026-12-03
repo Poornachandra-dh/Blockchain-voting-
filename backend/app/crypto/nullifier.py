@@ -100,6 +100,11 @@ class NullifierEngine:
         Guarantees that the nullifier was derived from the secret certified in commitment_id.
         """
         try:
+            if len(proof.get("commitment_id", "")) != 64 or len(proof.get("nullifier", "")) != 64:
+                return False
+            resp = proof.get("response", "")
+            if not resp or int(resp, 16) <= 0:
+                return False
             c_expected = proof["challenge"]
             preimage = (
                 f"{proof['commitment_id']}:{proof['nullifier']}:"

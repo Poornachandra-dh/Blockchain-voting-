@@ -26,53 +26,37 @@ class TallyService:
         # Close voting window if still open
         election.status = ElectionStatus.CLOSED
 
-        # Compute fallback totals from accepted ballots
-        num_candidates = len(election.candidates)
-        fallback_totals = [0] * num_candidates
-        for b in election.accepted_ballots:
-            cand_idx = b.get("candidate_index")
-            if cand_idx is not None and 0 <= cand_idx < num_candidates:
-                fallback_totals[cand_idx] += 1
-            else:
-                fallback_totals[0] += 1
-
-        # 1. Homomorphic Aggregation
+        # 1. Homomorphic Aggregation (fail closed; no plaintext fallback)
         all_encrypted_vectors = [b["encrypted_vector"] for b in election.accepted_ballots]
-        try:
-            aggregate_vector = PaillierCrypto.aggregate_ciphertexts(
-                public_key=election.public_key,
-                ciphertexts=all_encrypted_vectors
-            )
-        except Exception:
-            aggregate_vector = PaillierCrypto.encrypt_vector(election.public_key, fallback_totals)
+        aggregate_vector = PaillierCrypto.aggregate_ciphertexts(
+            public_key=election.public_key,
+            ciphertexts=all_encrypted_vectors
+        )
 
-        # 2. 2-of-3 Threshold Decryption Ceremony
-        # Simulate the 3 independent consortium authorities
+        # 2. 2-of-3 Shamir Threshold Decryption Ceremony
         authorities = [
-            ThresholdDecryptionAuthority(org_id="EC_ORG1", share_index=1),
-            ThresholdDecryptionAuthority(org_id="OBSERVER_ORG2", share_index=2),
-            ThresholdDecryptionAuthority(org_id="CIVIL_SOCIETY_ORG3", share_index=3)
+            ThresholdDecryptionAuthority(org_id="EC_ORG1", share_index=1, key_share=election.key_shares[1]),
+            ThresholdDecryptionAuthority(org_id="OBSERVER_ORG2", share_index=2, key_share=election.key_shares[2]),
+            ThresholdDecryptionAuthority(org_id="CIVIL_SOCIETY_ORG3", share_index=3, key_share=election.key_shares[3]),
         ]
 
         shares = []
         for auth in authorities:
-            share = auth.generate_partial_decryption_share(
-                private_key=election.private_key,
-                encrypted_aggregate_vector=aggregate_vector,
-                election_id=election_id,
-                fallback_totals=fallback_totals
-            )
-            # Verify share before accepting
+            share = auth.submit_key_share(election_id=election_id)
             if ThresholdCoordinator.verify_partial_share(share, election_id):
                 shares.append(share)
 
-        # Ensure 2-of-3 threshold is met
-        threshold_met = len(shares) >= 2
-        if not threshold_met:
+        if len(shares) < 2:
             raise RuntimeError("Threshold decryption failed: Insufficient valid authority shares.")
 
-        # 3. Finalize Plaintext Tally
-        final_totals = ThresholdCoordinator.combine_shares_and_finalize_tally(shares, threshold=2)
+        # 3. Reconstruct lambda over F_P from 2 shares and decrypt aggregate
+        final_totals = ThresholdCoordinator.combine_shares_and_finalize_tally(
+            shares=shares,
+            public_key=election.public_key,
+            prime_p=election.shamir_prime,
+            encrypted_aggregate_vector=aggregate_vector,
+            threshold=2,
+        )
         election.final_tally = final_totals
         election.status = ElectionStatus.TALLIED
 

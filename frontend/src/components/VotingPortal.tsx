@@ -75,16 +75,8 @@ export const VotingPortal: React.FC<VotingPortalProps> = ({
       const commitment = await ClientCrypto.createIdentityCommitment(voterSecret, salt);
       await api.requestCredential(currentUser.id, election.id, commitment);
 
-      setSubmissionStep('Computing Paillier homomorphic ciphertext...');
-      await new Promise(r => setTimeout(r, 400));
-      
-      let precomputedEncryptedVector: any[] | undefined = undefined;
-      try {
-        const encRes = await api.encryptVector(election.id, selectedCandidate);
-        precomputedEncryptedVector = encRes.encrypted_vector;
-      } catch (e) {
-        console.warn('Fallback to standard encryption', e);
-      }
+      setSubmissionStep('Computing client-side Paillier homomorphic ciphertext...');
+      await new Promise(r => setTimeout(r, 200));
 
       const payload = await ClientCrypto.generateBallotPayload(
         selectedCandidate,
@@ -92,8 +84,7 @@ export const VotingPortal: React.FC<VotingPortalProps> = ({
         voterSecret,
         salt,
         election.id,
-        election.public_key.n,
-        precomputedEncryptedVector
+        election.public_key.n
       );
 
       setSubmissionStep('Broadcasting transaction to 3-Org Fabric consortium...');

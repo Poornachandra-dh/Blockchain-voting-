@@ -194,3 +194,29 @@ def test_end_to_end_voting_and_audit():
         assert auth_check.zkp_proofs_valid is True
         assert auth_check.tally_consistency_confirmed is True
 
+
+def test_shamir_threshold_reconstruction():
+    """Verify (2,3) Shamir sharing over F_P works for any 2-of-3 shares and rejects 1 share."""
+    from app.crypto.threshold import split_paillier_lambda, reconstruct_lambda, decrypt_aggregate_with_lambda
+
+    pub, priv = PaillierCrypto.generate_keypair(n_length=1024)
+    prime_p, shares = split_paillier_lambda(priv, total_shares=3, threshold=2)
+
+    b1 = PaillierCrypto.encrypt_vector(pub, [1, 0, 0, 0])
+    b2 = PaillierCrypto.encrypt_vector(pub, [0, 1, 0, 0])
+    agg = PaillierCrypto.aggregate_ciphertexts(pub, [b1, b2])
+
+    # Any 2 of 3 shares reconstruct the exact tally
+    for pair in [((1, shares[1]), (2, shares[2])), ((1, shares[1]), (3, shares[3])), ((2, shares[2]), (3, shares[3]))]:
+        lam = reconstruct_lambda(list(pair), prime_p)
+        assert decrypt_aggregate_with_lambda(pub, lam, agg) == [1, 1, 0, 0]
+
+    # Single share must be rejected
+    with pytest.raises(ValueError):
+        reconstruct_lambda([(1, shares[1])], prime_p)
+
+    # ElectionRecord must not retain raw private_key
+    election = election_service.get_election("election-pesce-2026")
+    assert not hasattr(election, "private_key")
+
+

@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 from app.crypto.paillier import PaillierCrypto
+from app.crypto.threshold import split_paillier_lambda
 from app.schemas.election import ElectionCreate, ElectionOut, ElectionStatus, Candidate
 
 
@@ -19,8 +20,10 @@ class ElectionRecord:
         self.status = ElectionStatus.SETUP
         self.created_at = datetime.now(timezone.utc).isoformat()
         
-        # Paillier Cryptographic Parameters (Consortium Master Keypair)
-        self.public_key, self.private_key = PaillierCrypto.generate_keypair(n_length=1024)
+        # Paillier public key + (2,3) Shamir shares of lambda over F_P (raw private key discarded)
+        self.public_key, private_key = PaillierCrypto.generate_keypair(n_length=1024)
+        self.shamir_prime, self.key_shares = split_paillier_lambda(private_key, total_shares=3, threshold=2)
+        del private_key
         
         # Accepted Ballots & State
         self.accepted_ballots: List[Dict] = []

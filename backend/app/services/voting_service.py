@@ -89,8 +89,8 @@ class VotingService:
         tx_id = f"tx-{uuid.uuid4().hex[:16]}"
         timestamp = datetime.now(timezone.utc).isoformat()
         
-        # Leaf Hash = SHA256(tx_id || nullifier || ciphertexts || timestamp)
-        cipher_summary = "".join([c["ciphertext"][:8] for c in submission.encrypted_vector])
+        # Leaf Hash = SHA256(tx_id || nullifier || full_ciphertexts || timestamp)
+        cipher_summary = "".join([c["ciphertext"] for c in submission.encrypted_vector])
         leaf_payload = f"{tx_id}:{submission.nullifier}:{cipher_summary}:{timestamp}"
         leaf_hash = hashlib.sha256(leaf_payload.encode()).hexdigest()
 
@@ -100,12 +100,12 @@ class VotingService:
         tree.add_leaf(leaf_hash)
         election.merkle_root = tree.root
 
-        # Record accepted ballot
+        # Record accepted ballot (no plaintext candidate_index stored)
         ballot_record = {
             "tx_id": tx_id,
             "nullifier": submission.nullifier,
             "encrypted_vector": submission.encrypted_vector,
-            "candidate_index": submission.candidate_index,
+            "zkp_proof": submission.zkp_proof,
             "leaf_hash": leaf_hash,
             "timestamp": timestamp,
             "block_number": len(election.accepted_ballots) + 1

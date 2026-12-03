@@ -8,7 +8,6 @@ class BallotSubmission(BaseModel):
     encrypted_vector: List[Dict[str, Any]] = Field(..., description="Paillier encrypted 1-of-K selection vector")
     zkp_proof: Dict[str, Any] = Field(..., description="Ballot validity zero-knowledge proof")
     binding_proof: Dict[str, Any] = Field(..., description="Proof that nullifier binds to registered credential")
-    candidate_index: Optional[int] = Field(None, description="Candidate index for verifiable audit reference")
 
 
 class BallotReceipt(BaseModel):

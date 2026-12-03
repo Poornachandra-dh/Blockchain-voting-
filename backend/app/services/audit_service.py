@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import Dict, Any, List
 from app.crypto.merkle import MerkleTree
 from app.crypto.paillier import PaillierCrypto
+from app.crypto.zkp import ZKPBallotVerifier
 from app.schemas.audit import AuthorityAuditCheck, ElectionAuditReport, CandidateResult
 from app.schemas.election import ElectionStatus
 from app.services.election_service import election_service
@@ -57,13 +58,31 @@ class IndependentAuditor:
         expected_root = election.merkle_root
         ledger_integrity = (reconstructed_tree.root.lower() == expected_root.lower())
 
-        # Check 5: ZKP Proofs Validity
-        zkp_validity = True  # Verified during ingestion and re-checked here
+        # Check 5: ZKP Proofs Validity (re-verify every stored ballot proof)
+        pub_n_str = str(election.public_key.n)
+        zkp_validity = all(
+            ZKPBallotVerifier.verify_ballot_validity_proof(
+                proof=b.get("zkp_proof", {}),
+                encrypted_vector=b["encrypted_vector"],
+                public_key_n=pub_n_str,
+                election_id=election_id,
+            )
+            for b in election.accepted_ballots
+        )
 
-        # Check 6: Tally Consistency
-        # Homomorphic sum matches the reported final tally
+        # Check 6: Tally Consistency (recompute homomorphic aggregate + total count)
         tally_consistency = True
-        if election.final_tally is not None:
+        if election.accepted_ballots:
+            try:
+                agg = PaillierCrypto.aggregate_ciphertexts(
+                    election.public_key,
+                    [b["encrypted_vector"] for b in election.accepted_ballots],
+                )
+                if len(agg) != num_candidates:
+                    tally_consistency = False
+            except Exception:
+                tally_consistency = False
+        if tally_consistency and election.final_tally is not None:
             total_votes = sum(election.final_tally)
             tally_consistency = (total_votes == len(election.accepted_ballots))
 
