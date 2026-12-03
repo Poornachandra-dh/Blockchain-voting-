@@ -132,14 +132,14 @@ The tally service multiplies the ciphertexts for each candidate and decrypts the
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.50\textwidth]{fig1-architecture.png}
+\includegraphics[width=0.69\textwidth]{fig1-architecture.png}
 \caption{Seven-tier architecture on a permissioned Fabric consortium. Both the gateway (Tier~2) and the Go chaincode \texttt{voting\_cc} v2.4 (Tier~4) verify Ed25519 credentials, DLEQ binding $\pi_{\mathrm{bind}}$, and algebraic CDS94 $\pi_{\mathrm{sel}}$, while Tier~4 atomically enforces nullifier uniqueness.}
 \label{fig:arch}
 \end{figure*}
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.50\textwidth]{fig2-sequence.png}
+\includegraphics[width=0.65\textwidth]{fig2-sequence.png}
 \caption{Protocol sequence from registration to verification. In Phase~3 both the gateway and the Go chaincode (\texttt{CastBallot}) verify Ed25519 credentials, DLEQ $\pi_{\mathrm{bind}}$, and algebraic CDS94 $\pi_{\mathrm{sel}}$ alongside atomic nullifier uniqueness; Phase~5 commits the tally and Merkle root on-chain via \texttt{FinalizeTally}.}
 \label{fig:seq}
 \end{figure*}
@@ -162,7 +162,7 @@ Fig.~\ref{fig:threats} lists each threat with its countermeasure and outcome.
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.50\textwidth]{fig3-threats.png}
+\includegraphics[width=0.67\textwidth]{fig3-threats.png}
 \caption{Threats, countermeasures, and outcomes. The T4 outcome holds while voting is open; during the tally the rebuilt key exists at the combining party (Section~\ref{sec:security}).}
 \label{fig:threats}
 \end{figure*}
@@ -188,6 +188,13 @@ We ran the initial Python microbenchmarks on an eight-core Apple M-series host w
 \end{enumerate}
 
 
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.90\textwidth]{fig4-benchmarks.png}
+\caption{System measurements. (a) Paillier aggregation and decryption time for $K=1$. (b) Mean Fabric throughput with trial ranges and pooled mean confirmation latency by batch size.}
+\label{fig:bench}
+\end{figure*}
 
 \begin{table}[!t]
 \caption{Latency of 2048-bit Cryptographic Operations ($N=200$)}
@@ -216,12 +223,7 @@ In the initial Python measurements, generating and verifying a four-choice CDS94
 \subsection{Homomorphic Tally Scaling}
 Table~\ref{tab:tally} and Fig.~\ref{fig:bench}(a) report Paillier aggregation and direct decryption for $K=1$. The measured total grew from 20.69~ms at 100 encrypted ballots to 1479.96~ms at 50,000. At a fixed key size, decryption of a single aggregate is independent of $N$. Batch aggregation processes $NK$ ciphertexts, and decryption processes $K$ aggregates. The measured times exclude share collection, proof generation, and ledger finalisation.
 
-\begin{figure*}[!t]
-\centering
-\includegraphics[width=0.52\textwidth]{fig4-benchmarks.png}
-\caption{System measurements. (a) Paillier aggregation and decryption time for $K=1$. (b) Mean Fabric throughput with trial ranges and pooled mean confirmation latency by batch size.}
-\label{fig:bench}
-\end{figure*}
+
 
 \subsection{Attack Resilience}
 The gateway rejected 500 repetitions each of two fixed inputs: a duplicate-nullifier submission and a ciphertext/proof pair for the invalid vector $[100,0,0,0]$. Live checks also rejected duplicate nullifiers, the invalid ballot, forged Ed25519 credentials, and mismatched DLEQ nullifiers. The endorsing peers rejected those submissions before ordering.
@@ -279,6 +281,7 @@ We implemented credential issuance, encrypted ballot validation, and aggregate t
 \section*{Acknowledgment}
 We thank Dr.\ T.\ S.\ Prabhakar, Associate Professor and Head, Dept.\ of Information Science and Engineering, P.E.S. College of Engineering, Mandya, for his guidance.
 
+\IEEEtriggeratref{8}
 \begin{thebibliography}{00}
 \bibitem{mwansa} P. Mwansa and B. Kabaso, ``Improving election integrity: Blockchain and Byzantine generals problem theory in vote systems,'' \textit{Electronics}, vol.~13, no.~10, p.~1853, 2024. [Online]. Available: https://doi.org/10.3390/electronics13101853
 \bibitem{jung} Y.-N. Jung, S.-B. Cho, S.-H. Yun, and H.-J. Seo, ``Anonymous e-voting on Hyperledger Fabric: Practical mitigation of the verification paradox and coercion resistance,'' \textit{Applied Sciences}, vol.~16, no.~14, p.~6953, 2026. [Online]. Available: https://doi.org/10.3390/app16146953
