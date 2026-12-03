@@ -133,7 +133,7 @@ def test_merkle_tree_and_inclusion_receipt():
     assert MerkleTree.verify_inclusion_proof(leaves[2], proof, root) is True
 
 
-def test_end_to_end_voting_and_audit():
+def test_end_to_end_voting_and_audit(monkeypatch):
     """
     Executes the complete 10-stage election workflow:
     1. Register voter
@@ -231,6 +231,20 @@ def test_end_to_end_voting_and_audit():
     # Step 5: Duplicate Vote Attack Prevention
     with pytest.raises(ValueError, match="Double Voting Rejected"):
         voting_service.submit_ballot(submission)
+
+    # A failed Fabric finalization must leave the tally unpublished and retryable.
+    def fail_finalization(**_kwargs):
+        raise RuntimeError("Fabric finalization failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(fabric_service, "is_network_online", lambda: True)
+        patch.setattr(fabric_service, "finalize_tally", fail_finalization)
+        with pytest.raises(RuntimeError, match="Fabric finalization failed"):
+            tally_service.execute_tally_ceremony(election.id)
+
+    assert election.status == ElectionStatus.CLOSED
+    assert election.final_tally is None
+    assert election.tally_proof is None
 
     # Step 6: Tally & 2-of-3 Threshold Ceremony
     tally_result = tally_service.execute_tally_ceremony(election.id)

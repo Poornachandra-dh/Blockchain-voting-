@@ -2,7 +2,7 @@
 """
 Generate Fig. 4: Two-panel IEEE experimental results plot directly from saved JSON benchmarks:
   (a) Tally decryption time: Exponential ElGamal (BSGS) vs. Paillier across N = 100..50,000
-  (b) End-to-end throughput (TPS) and mean latency (ms) across concurrency C = 1..200
+  (b) End-to-end throughput (TPS) and mean latency (ms) by submission batch size C
 """
 
 import json
@@ -61,7 +61,7 @@ x_idx = range(len(conc))
 l1 = ax2.plot(x_idx, tps, marker="o", lw=2.2, ms=6.8, color="#15803D", label="Throughput (TPS)")
 ax2.set_xticks(list(x_idx))
 ax2.set_xticklabels([str(c) for c in conc], fontsize=9.2)
-ax2.set_xlabel("Concurrent Fabric Transactions (C)", fontsize=10, fontweight="bold", color="#1E293B")
+ax2.set_xlabel("Fabric Submission Batch Size (C)", fontsize=10, fontweight="bold", color="#1E293B")
 ax2.set_ylabel("Throughput (TPS)", fontsize=10, fontweight="bold", color="#15803D")
 ax2.tick_params(axis="y", labelcolor="#15803D")
 ax2.set_ylim(0, 4.0)

@@ -131,7 +131,7 @@ Tier~6 multiplies the accepted ciphertexts per candidate and decrypts with the k
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.50\textwidth]{fig1-architecture.png}
-\caption{Seven-tier architecture on a permissioned Fabric consortium. Both the gateway (Tier~2) and the Go chaincode \texttt{voting\_cc} v2.1 (Tier~4) verify Ed25519 credentials, DLEQ binding $\pi_{\mathrm{bind}}$, and algebraic CDS94 $\pi_{\mathrm{sel}}$, while Tier~4 atomically enforces nullifier uniqueness.}
+\caption{Seven-tier architecture on a permissioned Fabric consortium. Both the gateway (Tier~2) and the Go chaincode \texttt{voting\_cc} v2.4 (Tier~4) verify Ed25519 credentials, DLEQ binding $\pi_{\mathrm{bind}}$, and algebraic CDS94 $\pi_{\mathrm{sel}}$, while Tier~4 atomically enforces nullifier uniqueness.}
 \label{fig:arch}
 \end{figure*}
 
@@ -179,10 +179,10 @@ We have not produced a formal security proof, and our evaluation covers a small 
 
 \section{Experimental Evaluation}\label{sec:eval}
 \subsection{Setup and Prototype Scope}
-Everything ran on one Apple M-series machine (8-core CPU, 16~GB RAM), using 2048-bit Paillier keys ($n^2$ 4096-bit) and the RFC~3526 2048-bit MODP group. Microbenchmarks used $N=200$ iterations, and live Fabric concurrency tests varied $C$ from 1 to 50. The prototype differs from a full multi-host deployment in two respects.
+Everything ran on one Apple M-series machine (8-core CPU, 16~GB RAM), using 2048-bit Paillier keys ($n^2$ 4096-bit) and the RFC~3526 2048-bit MODP group. Microbenchmarks used $N=200$ iterations, and live Fabric tests used batch sizes $C$ from 1 to 50. The prototype differs from a full multi-host deployment in two respects.
 \begin{enumerate}[1)]
 \item \textit{Threshold ceremony.} $\lambda$ is split $(2,3)$ over $\mathbb{F}_P$ into three isolated authority objects and reconstructed from two authority-signed shares at tally, accompanied by a public $n$-th root tally-decryption ZKP; true threshold Paillier without reconstruction remains future work (Section~\ref{sec:security}).
-\item \textit{Single-machine evaluation.} Browser-side Paillier CDS94/DLEQ generation and Go chaincode verification (\texttt{voting\_cc} v2.1) both ran on one Apple M-series host with all Fabric Docker containers (orderer, 3 peers, 3 CouchDBs, CLI, and 3 chaincode containers). Table~\ref{tab:crypto} reports Python 2048-bit primitive microbenchmarks, while Table~\ref{tab:tput} reports live end-to-end Fabric block-finalisation measurements (\texttt{--waitForEvent}) across $C=1$--$50$ concurrent submissions.
+\item \textit{Single-machine evaluation.} Browser-side Paillier CDS94/DLEQ generation and Go chaincode verification (\texttt{voting\_cc} v2.4) both ran on one Apple M-series host with all Fabric Docker containers (orderer, 3 peers, 3 CouchDBs, CLI, and 3 chaincode containers). Table~\ref{tab:crypto} reports Python 2048-bit primitive microbenchmarks, while Table~\ref{tab:tput} reports live end-to-end Fabric block-finalisation measurements (\texttt{--waitForEvent}) for batch sizes $C=1$--$50$.
 \end{enumerate}
 
 
@@ -217,7 +217,7 @@ Table~\ref{tab:tally} and Fig.~\ref{fig:bench}(a) report a local $K=1$ microbenc
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.52\textwidth]{fig4-benchmarks.png}
-\caption{Measured results. (a) Tally time ($K=1$) for ElGamal (BSGS) and Paillier versus electorate size $N$ (log axis). (b) Live Fabric~2.5 throughput (left) and mean block-finalisation latency (right) versus concurrent transactions $C$.}
+\caption{Measured results. (a) Tally time ($K=1$) for ElGamal (BSGS) and Paillier versus electorate size $N$ (log axis). (b) Live Fabric~2.5 throughput (left) and mean block-finalisation latency (right) versus submission batch size $C$.}
 \label{fig:bench}
 \end{figure*}
 
@@ -264,12 +264,12 @@ $C$ & TPS & Mean (ms) & P50 (ms) & P95 (ms) & Errors\\
 \end{table}
 
 \subsection{Throughput and Latency}
-Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) report live Hyperledger Fabric~2.5 block-finalisation measurements (\texttt{--waitForEvent}) on \texttt{voting\_cc} v2.4 with 2-of-3 Go verification of Ed25519, DLEQ, and algebraic CDS94 proofs (with canonical lowercase hex checks on $pk_v$ and $NF_{\mathrm{point}}$). Submissions use batch sizes $C \in \{1, 10, 25, 50\}$ across an 8-worker pool (20 rounds at $C=1$, 2 rounds at $C=10$). Keying ballots on \texttt{BALLOT\_\{electionID\}\_\{nullifier\}} avoids MVCC conflicts and yields 0.0\% errors across all 116 committed transactions (\texttt{FinalizeTally}). Single-transaction confirmation latency is 2203.52~ms (P95 2221.83~ms, dominated by Fabric's 2~s \texttt{BatchTimeout}), reaching 3.03~TPS at $C=50$ via CLI subprocesses (peer RAM $<210$~MB, CouchDB $<85$~MB). Jung et al.\ \cite{jung} report 40.7~TPS at $C=1{,}000$ using Caliper and a native SDK on a different workload, so these figures are not a like-for-like comparison.
+Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) report live Hyperledger Fabric~2.5 block-finalisation measurements (\texttt{--waitForEvent}) on \texttt{voting\_cc} v2.4 with 2-of-3 Go verification of Ed25519, DLEQ, and algebraic CDS94 proofs (with canonical lowercase hex checks on $pk_v$ and $NF_{\mathrm{point}}$). Submissions use batch sizes $C \in \{1, 10, 25, 50\}$ across an 8-worker pool (20 rounds at $C=1$, 2 rounds at $C=10$). Keying ballots on \texttt{BALLOT\_\{electionID\}\_\{nullifier\}} avoids contention on a shared ballot counter. All 115 timed ballots and one initial ballot committed, with no errors among timed submissions. Single-transaction confirmation latency is 2203.52~ms (P95 2221.83~ms, dominated by Fabric's 2~s \texttt{BatchTimeout}), reaching 3.03~TPS at $C=50$ via CLI subprocesses (peak snapshot values: peer 214~MiB, CouchDB 87.09~MiB). Jung et al.\ \cite{jung} report 40.7~TPS at $C=1{,}000$ using Caliper and a native SDK on a different workload, so these figures are not a like-for-like comparison.
 
 
 
 \section{Conclusion and Future Work}\label{sec:concl}
-We built a single-host Fabric voting prototype in which ballots are encrypted with 2048-bit Paillier on the voter's device and checked by algebraic CDS94 1-of-$K$ proofs. Chaum--Pedersen DLEQ nullifiers bind each ballot to an Ed25519-certified key $pk_v$ with legal voter identifiers omitted from ballot records, \texttt{voting\_cc} verifies these proofs on-chain, and the tally is decrypted with a public $n$-th root proof without decrypting individual votes. Repeated 500-attempt double-voting and $[100,0,0,0]$ ballot-stuffing checks were 100\% rejected, and Paillier removes the discrete-log search in $O(1)$ decryption time.
+We built a single-host Fabric voting prototype in which ballots are encrypted with 2048-bit Paillier on the voter's device and checked by algebraic CDS94 1-of-$K$ proofs. Chaum--Pedersen DLEQ nullifiers bind each ballot to an Ed25519-certified key $pk_v$ with legal voter identifiers omitted from ballot records, \texttt{voting\_cc} verifies these proofs on-chain, and the tally is decrypted with a public $n$-th root proof without decrypting individual votes. Repeated 500-attempt double-voting and $[100,0,0,0]$ ballot-stuffing checks were 100\% rejected, and Paillier removes the discrete-log search, with $O(1)$ aggregate decryption per candidate at a fixed key size.
 
 Several limits remain in this single-host prototype: the issuer can still correlate credentials with on-chain $pk_v$, all three Shamir shares reside in one backend process and $\lambda$ is reconstructed at tally, the network runs a single Raft orderer, and there is no formal security proof. Future work targets issuer unlinkability (blind or PS/BBS+ credentials), true distributed threshold Paillier decryption \cite{fouque,damgard}, multi-node BFT ordering, and multi-host gRPC SDK benchmarking.
 
