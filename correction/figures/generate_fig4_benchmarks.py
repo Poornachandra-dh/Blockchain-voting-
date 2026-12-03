@@ -19,7 +19,7 @@ with open(os.path.join(ROOT, "backend/benchmarks/tally_benchmark_results.json"))
     tally_data = json.load(f)
 
 runs = []
-for trial in (1, 3):
+for trial in (1, 2, 3):
     with open(os.path.join(ROOT, f"backend/benchmarks/fabric-live-local-trial-{trial}.json")) as f:
         runs.append(json.load(f)["fabric_throughput"])
 
@@ -48,11 +48,13 @@ ax1.spines["right"].set_visible(False)
 
 # ── Panel (b): Live Fabric Throughput & Mean Latency vs Concurrency ───
 conc = [d["c"] for d in runs[0]]
-paired = list(zip(*runs))
-assert all(a["c"] == b["c"] for a, b in paired)
-tps = [statistics.mean((a["tps"], b["tps"])) for a, b in paired]
-spread = [(abs(a["tps"] - b["tps"])) / 2 for a, b in paired]
-lat = [statistics.mean(a["raw_latencies_ms"] + b["raw_latencies_ms"]) for a, b in paired]
+batches = list(zip(*runs, strict=True))
+assert all(all(row["c"] == c for row in batch) for c, batch in zip(conc, batches))
+rates = [[row["tps"] for row in batch] for batch in batches]
+tps = [statistics.mean(rate) for rate in rates]
+spread = [[mean - min(rate) for mean, rate in zip(tps, rates)],
+          [max(rate) - mean for mean, rate in zip(tps, rates)]]
+lat = [statistics.mean(value for row in batch for value in row["raw_latencies_ms"]) for batch in batches]
 x_idx = range(len(conc))
 
 l1 = ax2.errorbar(x_idx, tps, yerr=spread, capsize=4, marker="o", lw=2.2, ms=6.8, color="#15803D", label="Throughput (trial mean and range)")
