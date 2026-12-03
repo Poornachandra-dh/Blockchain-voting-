@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate Fig. 4: Two-panel IEEE experimental results plot directly from saved JSON benchmarks:
-  (a) Tally decryption time: Exponential ElGamal (BSGS) vs. Paillier across N = 100..50,000
+  (a) Paillier aggregation and decryption time across N = 100..50,000
   (b) End-to-end throughput (TPS) and mean latency (ms) by submission batch size C
 """
 
@@ -26,31 +26,22 @@ plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Arial", "Helvetica"]
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 4.4))
 fig.subplots_adjust(wspace=0.28)
 
-# ── Panel (a): ElGamal vs Paillier Tally Time ─────────────────────────
+# Panel (a): Paillier aggregation and decryption
 voters = [d["voters"] for d in tally_data]
-elgamal = [d["elgamal_tally_ms"] for d in tally_data]
 paillier = [d["paillier_tally_ms"] for d in tally_data]
-speedup = [d["speedup_factor"] for d in tally_data]
 
-ax1.plot(voters, elgamal, marker="s", lw=2.2, ms=6.5, color="#B91C1C", label="Exponential ElGamal (BSGS)")
-ax1.plot(voters, paillier, marker="o", lw=2.2, ms=6.5, color="#1D4E89", label="Paillier (Proposed)")
-
-for x, y_e, y_p, sp in zip(voters, elgamal, paillier, speedup):
-    if x in (100, 10000, 50000):
-        ax1.annotate(f"{sp:.2f}×", xy=(x, y_p), xytext=(0, -14), textcoords="offset points",
-                     ha="center", fontsize=8.2, fontweight="bold", color="#1D4E89")
+ax1.plot(voters, paillier, marker="o", lw=2.2, ms=6.5, color="#1D4E89")
 
 ax1.set_xscale("log")
 ax1.set_xticks(voters)
 ax1.set_xticklabels(["100", "500", "1k", "5k", "10k", "25k", "50k"], fontsize=8.8)
-ax1.set_ylim(-80, 1650)
+ax1.set_ylim(0, 1650)
 ax1.set_xlabel("Electorate Size (N, log scale)", fontsize=10, fontweight="bold", color="#1E293B")
-ax1.set_ylabel("Tally Decryption Time (ms)", fontsize=10, fontweight="bold", color="#1E293B")
+ax1.set_ylabel("Aggregation and Decryption (ms)", fontsize=10, fontweight="bold", color="#1E293B")
 ax1.set_title("(a) Homomorphic Tally Scaling (K = 1 Binary)", fontsize=10.8, fontweight="bold", color="#1E293B", pad=10)
 ax1.grid(True, which="both", linestyle="--", alpha=0.35)
 ax1.spines["top"].set_visible(False)
 ax1.spines["right"].set_visible(False)
-ax1.legend(frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.8, loc="upper left")
 
 # ── Panel (b): Live Fabric Throughput & Mean Latency vs Concurrency ───
 conc = [d["c"] for d in sys_data]
