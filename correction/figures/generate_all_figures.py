@@ -97,15 +97,15 @@ def make_fig1():
     draw_tier(y_pos[0], 1, "Client Edge",
               [("React / Vite SPA", "Browser Interface"),
                ("Web Crypto CSPRNG", "crypto.getRandomValues()"),
-               ("Paillier Encryption", "Client-Side E(vₖ, rₖ)"),
-               ("NIZK Proof Gen", "Compute π_sel & π_bind")],
+               ("Paillier Encryption", "2048-bit E(vₖ, rₖ)"),
+               ("NIZK & DLEQ Gen", "CDS94 π_sel & DLEQ π_bind")],
               COLORS["tier1"], COLORS["border1"])
 
     draw_tier(y_pos[1], 2, "Gateway\nDispatcher",
               [("FastAPI (Async)", "REST API Ingestion"),
                ("Payload Validator", "Schema + Verify π_sel, π_bind"),
                ("Fabric CLI Bridge", "peer chaincode invoke"),
-               ("Credential Service", "In-Memory Token Issuance")],
+               ("Credential Service", "Ed25519 Token Issuance")],
               COLORS["tier2"], COLORS["border2"])
 
     draw_tier(y_pos[2], 3, "Consortium\n(Fabric 2.5)",
@@ -116,9 +116,9 @@ def make_fig1():
               COLORS["tier3"], COLORS["border3"])
 
     draw_tier(y_pos[3], 4, "Chaincode\nExecution",
-              [("voting_cc:1.0", "Go Smart Contract"),
-               ("Nullifier Check", "Atomic Dedup + ACTIVE"),
-               ("Ballot Persistence", "Store Ballot & zkpProofJSON"),
+              [("voting_cc:2.1", "Go Smart Contract"),
+               ("On-Chain Verification", "Ed25519 + DLEQ + CDS94"),
+               ("Ballot & Tally State", "MVCC-Free + FinalizeTally"),
                ("Endorsement Policy", "OutOf(2, Org1–Org3)")],
               COLORS["tier4"], COLORS["border4"])
 
@@ -132,7 +132,7 @@ def make_fig1():
     draw_tier(y_pos[5], 6, "Tally\nCeremony",
               [("Homomorphic Aggregation", "C_agg[k] = ∏ cᵢ,ₖ mod n²"),
                ("Shamir (2,3) Reconstruction", "λ = 2s₁ − s₂ mod P"),
-               ("Paillier O(1) Decryption", "Tₖ = L(C_agg[k]^λ)·μ mod n")],
+               ("Paillier O(1) Decryption", "Tₖ + n-th Root Tally ZKP")],
               COLORS["tier6"], COLORS["border6"])
 
     draw_tier(y_pos[6], 7, "Universal\nVerifier",
@@ -181,28 +181,28 @@ def make_fig2():
     ]
 
     MESSAGES = [
-        (0, 1, 10.60, "1. POST /register (identity credentials)", "solid"),
-        (1, 1, 10.15, "2. Issue blinded credential in service layer", "self"),
-        (1, 0, 9.70,  "3. Return blinded credential & secret sk_v", "dashed"),
+        (0, 1, 10.60, "1. POST /register + pk_v = g^{sk_v} mod p", "solid"),
+        (1, 1, 10.15, "2. Sign CREDENTIAL:{E}:{pk_v} with Ed25519", "self"),
+        (1, 0, 9.70,  "3. Return Ed25519 credential signature", "dashed"),
 
         (0, 0, 8.95, "4. Draw CSPRNG rₖ ∈ ℤ*ₙ (Web Crypto)", "self"),
         (0, 0, 8.45, "5. Encrypt ballot: cₖ = g^vₖ · rₖⁿ mod n²", "self"),
-        (0, 0, 7.95, "6. Build 1-of-K proof π_sel & binding proof π_bind", "self"),
-        (0, 0, 7.45, "7. Derive NF = HMAC-SHA256(sk_v, NULLIFIER ∥ E)", "self"),
+        (0, 0, 7.95, "6. Build CDS94 π_sel & DLEQ π_bind", "self"),
+        (0, 0, 7.45, "7. Derive NF = SHA256(h_E^{sk_v} mod p)", "self"),
 
-        (0, 1, 6.65, "8. POST /vote {ballot[], π_sel, NF, π_bind}", "solid"),
-        (1, 1, 6.15, "9. Validate schema + verify π_sel, π_bind", "self"),
-        (1, 2, 5.60, "10. Invoke('CastBallot', ballot, NF, zkpProofJSON)", "solid"),
-        (2, 2, 5.10, "11. Check ACTIVE + NF;\n     persist ballot", "self"),
+        (0, 1, 6.65, "8. POST /submit {ballot[], π_sel, NF, π_bind, sig}", "solid"),
+        (1, 1, 6.15, "9. Validate schema + verify Ed25519, π_sel, π_bind", "self"),
+        (1, 2, 5.60, "10. Invoke('CastBallot', ballot, zkp, dleq, sig)", "solid"),
+        (2, 2, 5.10, "11. Verify Ed25519, DLEQ, CDS94;\n     check NF; persist ballot", "self"),
         (2, 1, 4.65, "12. 2-of-3 endorsement → Raft order → commit", "dashed"),
 
-        (1, 3, 3.95, "13. Read accepted ciphertexts from gateway store", "solid"),
+        (1, 3, 3.95, "13. Read accepted ciphertexts from ledger/store", "solid"),
         (3, 3, 3.45, "14. Aggregate: C_agg[k] = ∏ᵢ cᵢ,ₖ mod n²", "self"),
         (3, 3, 2.95, "15. 2-of-3 Shamir shares → rebuild λ mod P", "self"),
-        (3, 3, 2.45, "16. Decrypt: Tₖ = L(C_agg[k]^λ mod n²)·μ mod n", "self"),
+        (3, 3, 2.45, "16. Decrypt Tₖ (O(1)) & build n-th root Tally ZKP", "self"),
 
-        (3, 1, 1.65, "17. Publish totals Tₖ & Merkle root in service", "solid"),
-        (1, 1, 1.15, "18. Six-point consortium audit (SHA-256 signed)", "self"),
+        (3, 1, 1.65, "17. FinalizeTally(Tₖ, MerkleRoot) on-chain", "solid"),
+        (1, 1, 1.15, "18. Six-point consortium audit + Tally ZKP check", "self"),
         (1, 0, 0.60, "19. Return Merkle inclusion proof π_merkle", "dashed"),
     ]
 
@@ -272,20 +272,20 @@ def make_fig3():
 
     THREATS = [
         ("T1: Double Voting", "Malicious voter submits\nmultiple ballots",
-         "Credential-Bound Deterministic Nullifier\nNF = HMAC-SHA256(skᵥ, NULLIFIER ∥ E)",
-         "100% Rejection\n(500/500 blocked at service)"),
+         "Ed25519 + DLEQ Credential-Bound Nullifier\nNF = SHA256(h_E^{sk_v} mod p)",
+         "100% Rejection\n(On-chain DOUBLE_VOTING_ERROR)"),
         ("T2: Ballot Stuffing", "Out-of-range vector\ne.g., [100, 0, 0, 0]",
-         "1-of-K Validity Proof π_sel\n∀k: vₖ ∈ {0, 1}, ∑ vₖ = 1",
-         "100% Rejection\n(500/500 forged proofs rejected)"),
+         "Algebraic Paillier CDS94 1-of-K + Sum ZKP\n∀k: vₖ ∈ {0, 1}, ∑ vₖ = 1",
+         "100% Rejection\n(Rejected at gateway & peers)"),
         ("T3: Vote Deanonymisation", "Link encrypted ballot\nto voter identity",
-         "Paillier Encryption + Blinded\nCredential Air-Gap",
+         "2048-bit Paillier Encryption\n+ Blinded Credential Air-Gap",
          "Semantic Security\n(IND-CPA under DCR)"),
         ("T4: Key Compromise", "Single authority decrypts\nballots during voting",
          "Shamir (2,3) Sharing over 𝔽_P\nacross 3 Sovereign Organisations",
          "No single party holds key\n(while voting is open)"),
         ("T5: Tally Manipulation", "Alter vote counts during\ntally aggregation",
-         "Homomorphic Aggregation\n+ Merkle Proof + 6-Point Audit",
-         "O(log₂ N) verifiable\n3-org consistency checks"),
+         "Homomorphic Aggregation + Tally ZKP\n+ FinalizeTally + 6-Point Audit",
+         "O(log₂ N) verifiable\nOn-chain root & 3-org audit"),
     ]
 
     fig, ax = plt.subplots(1, 1, figsize=(FIG_W, FIG_H))
