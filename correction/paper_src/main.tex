@@ -269,6 +269,9 @@ Table~\ref{tab:tput} and Fig.~\ref{fig:bench}(b) report live Hyperledger Fabric~
 
 
 
+\subsection{Tally Verification}
+In a separate live integration run, all three tests passed. The end-to-end test committed an encrypted ballot, finalised the tally, and ran the verifier in a separate process. The verifier recomputed the aggregate from the peer's ballot records and confirmed that the published totals matched the aggregate. With generated test records, it accepted a valid tally and rejected missing or duplicate ballots, an altered ciphertext, an incorrect total, and an invalid decryption proof.
+
 \section{Limitations and Availability}
 The implementation uses demo accounts and assumes external eligibility proofing. The issuer can correlate issued keys with the on-chain credential proof. All three Shamir shares reside in one backend process, where the key is reconstructed for tallying. One Raft orderer and a single host limit the scope of the availability and performance results. A separate verifier queries finalized metadata and ballot records from a selected Fabric peer, validates each ballot proof, recomputes the aggregate, and checks the published decryption proof against the ledger totals. It relies on that peer for completeness rather than independently validating block history. The repository provides the implementation and raw live-run measurements.\footnote{\url{https://github.com/Poornachandra-dh/Blockchain-voting-}}
 
