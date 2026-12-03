@@ -106,11 +106,13 @@ def run_performance_benchmarks():
         "zkp_proof_ver_mean_ms": round(statistics.mean(t_zkp_ver), 3),
         "zkp_proof_ver_p95_ms": round(statistics.quantiles(t_zkp_ver, n=20)[18], 3),
         "nullifier_derivation_mean_ms": round(statistics.mean(t_nf), 4),
+        "nullifier_derivation_p95_ms": round(statistics.quantiles(t_nf, n=20)[18], 4),
         "dleq_gen_mean_ms": round(statistics.mean(t_dleq_gen), 3),
         "dleq_gen_p95_ms": round(statistics.quantiles(t_dleq_gen, n=20)[18], 3),
         "dleq_ver_mean_ms": round(statistics.mean(t_dleq_ver), 3),
         "dleq_ver_p95_ms": round(statistics.quantiles(t_dleq_ver, n=20)[18], 3),
-        "merkle_verify_mean_ms": round(statistics.mean(t_merkle_ver), 4)
+        "merkle_verify_mean_ms": round(statistics.mean(t_merkle_ver), 4),
+        "merkle_verify_p95_ms": round(statistics.quantiles(t_merkle_ver, n=20)[18], 4)
     }
 
     print(f"  • Paillier Vector (4 cand, 2048b) Enc: {crypto_results['paillier_vector_enc_mean_ms']} ms (P95: {crypto_results['paillier_vector_enc_p95_ms']} ms)")
