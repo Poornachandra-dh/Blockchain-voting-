@@ -75,7 +75,7 @@ export const VoterPortal: React.FC<VoterPortalProps> = ({ election, onBallotCast
       sound.playSuccess();
       setIsAuthenticated(true);
 
-      const s = ClientCrypto.generateRandomHex(32);
+      const s = ClientCrypto.getElectionCredentialSecret(selectedProfile.id, election.id);
       const r = ClientCrypto.generateRandomHex(32);
       setVoterSecret(s);
       setSalt(r);

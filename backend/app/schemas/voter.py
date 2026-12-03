@@ -18,7 +18,7 @@ class VoterLogin(BaseModel):
 class CredentialRequest(BaseModel):
     voter_id: str
     election_id: str
-    identity_commitment: str = Field(..., description="C_id = H(Prefix || secret || salt)")
+    identity_commitment: str = Field(..., description="Canonical lowercase hexadecimal public key in the voting subgroup")
 
 
 class AnonymousCredentialOut(BaseModel):

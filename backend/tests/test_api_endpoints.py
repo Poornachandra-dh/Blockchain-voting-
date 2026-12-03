@@ -77,6 +77,14 @@ def test_voter_auth_and_credential_issuance():
     )
     assert reset_ok.status_code == 200
 
+    # Resetting the local demo view must not allow a second credential.
+    retry = client.post(
+        "/api/v1/voters/credential",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"voter_id": "VOTER-002", "election_id": "election-pesce-2026", "identity_commitment": c_id},
+    )
+    assert retry.json() == cred_resp.json()
+
 
 def test_chaos_simulation_endpoint():
     chaos_resp = client.post("/api/v1/chaos/simulate", json={
@@ -96,3 +104,29 @@ def test_telemetry_endpoint():
     assert len(data["consortium_nodes"]) == 3
     assert data["ai_threat_intelligence"]["risk_level"] in ("LOW", "NORMAL", "MEDIUM")
 
+
+
+def test_registration_does_not_grant_voting_eligibility():
+    data = {
+        "voter_id": "SELF-REGISTERED",
+        "full_name": "Synthetic Self-Registered Account",
+        "national_id": "DEMO-NOT-ON-ROLL",
+        "district": "Test district",
+        "password": "synthetic-password",
+    }
+    assert client.post("/api/v1/voters/register", json=data).status_code == 201
+    login = client.post("/api/v1/voters/login", json={
+        "voter_id": data["voter_id"], "password": data["password"]
+    })
+    assert login.status_code == 200
+    response = client.post(
+        "/api/v1/voters/credential",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        json={
+            "voter_id": data["voter_id"],
+            "election_id": "election-pesce-2026",
+            "identity_commitment": NullifierEngine.create_identity_commitment("401"),
+        },
+    )
+    assert response.status_code == 400
+    assert "not eligible" in response.json()["detail"]

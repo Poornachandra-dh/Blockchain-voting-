@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.schemas.voter import VoterRegister, VoterLogin, CredentialRequest, AnonymousCredentialOut
 from app.services.voter_service import voter_service
+from app.services.election_service import election_service
+from app.schemas.election import ElectionStatus
 from app.core.security import create_access_token, get_current_user
 
 router = APIRouter(prefix="/voters", tags=["Voters & Credentials"])
@@ -8,7 +10,7 @@ router = APIRouter(prefix="/voters", tags=["Voters & Credentials"])
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register_voter(data: VoterRegister):
-    """NIST SP 800-63-3 compliant voter enrollment."""
+    """Register a demo account without adding it to the electoral roll."""
     try:
         voter = voter_service.register_voter(data)
         return {
@@ -49,6 +51,11 @@ def request_anonymous_credential(
     """
     if current_user["sub"] != data.voter_id:
         raise HTTPException(status_code=403, detail="Cannot request a credential for another voter.")
+    election = election_service.get_election(data.election_id)
+    if election is None:
+        raise HTTPException(status_code=404, detail="Election not found.")
+    if election.status not in (ElectionStatus.REGISTRATION, ElectionStatus.VOTING):
+        raise HTTPException(status_code=409, detail="Credential issuance is closed for this election.")
     try:
         return voter_service.issue_anonymous_credential(
             voter_id=data.voter_id,

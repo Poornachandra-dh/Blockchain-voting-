@@ -104,6 +104,16 @@ export class ClientCrypto {
       .join('');
   }
 
+  public static getElectionCredentialSecret(voterId: string, electionId: string): string {
+    const key = JSON.stringify(['voting-credential', voterId, electionId]);
+    const existing = sessionStorage.getItem(key);
+    if (existing) return existing;
+
+    const secret = this.generateRandomHex(32);
+    sessionStorage.setItem(key, secret);
+    return secret;
+  }
+
   private static secretInt(voterSecret: string): bigint {
     return (BigInt('0x' + voterSecret) % (MODP_Q - 2n)) + 2n;
   }

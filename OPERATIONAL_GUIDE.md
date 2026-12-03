@@ -150,6 +150,30 @@ The JSON includes raw ballot latencies and the queried Fabric tally. The suite
 fails if the ledger reports a different ballot count, root, or tally from the
 benchmark workload.
 
+### Synthetic electoral roll and durable credentials
+
+The seeded synthetic voter accounts are the eligible roll. Public
+self-registration and other authenticated accounts do not add eligibility.
+The gateway issues credentials only for known elections in registration or
+voting. A private SQLite database stores the authority signing key and
+enforces a unique voter/election pair. Retrying with the same public key
+returns the stored credential. A different public key is rejected, even
+after an application restart or a local demo reset.
+
+The default database is `backend/.voting-state/credentials.sqlite3`; set
+`VOTING_CREDENTIAL_DB` to an absolute path to use a different persistent
+location. Use the same private database across backend workers on one host.
+Keep it private: it contains the signing key and the voter-to-credential
+association. A first deployment of this change generates a new issuer key
+if no database exists. Use it for a fresh Fabric election configured with
+that key; this change does not migrate already-issued credentials or recover
+election Paillier keys and local ballot state across restarts.
+
+The browser retains its credential secret in session storage for retries
+and reloads in the same tab. Closing the tab or clearing storage can make
+that credential unusable. Key recovery and cross-device voting are outside
+the demo workflow.
+
 ### Verify a published tally from Fabric
 
 After finalizing an election through the application with Fabric online, save

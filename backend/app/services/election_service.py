@@ -129,11 +129,6 @@ class ElectionService:
         rec.authority_shares = []
         rec.status = ElectionStatus.VOTING
 
-        # Reset voter credential issued state for this election so users can vote again
-        from app.services.voter_service import voter_service
-        for v in voter_service._voters.values():
-            v.issued_elections.discard(election_id)
-
         # Clear Merkle tree in voting service
         from app.services.voting_service import voting_service
         if election_id in voting_service._merkle_trees:
