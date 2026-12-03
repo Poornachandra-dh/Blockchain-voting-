@@ -143,8 +143,34 @@ def test_end_to_end_voting_and_audit():
     5. Execute 2-of-3 threshold homomorphic tally
     6. Run 3-Authority independent 6-check audit
     """
-    election = election_service.get_election("election-pesce-2026")
+    import uuid
+    from app.schemas.election import Candidate, ElectionCreate, ElectionStatus
+    from app.services.fabric_service import fabric_service
+
+    created = election_service.create_election(
+        ElectionCreate(
+            title=f"E2E Audit Test {uuid.uuid4().hex[:6]}",
+            description="End-to-end cryptographic pipeline test",
+            candidates=[
+                Candidate(id=0, name="Dr. A. Sharma", party="Progressive Alliance"),
+                Candidate(id=1, name="Prof. B. Rao", party="Tech & Integrity Forum"),
+                Candidate(id=2, name="Ms. C. Patel", party="Democratic Youth Front"),
+                Candidate(id=3, name="NOTA (None of the Above)", party="Independent"),
+            ],
+        )
+    )
+    election = election_service.get_election(created.id)
     assert election is not None
+    election.status = ElectionStatus.VOTING
+    if fabric_service.is_network_online():
+        fabric_service.init_election(
+            election_id=election.id,
+            title=election.title,
+            candidates=[c.name for c in election.candidates],
+            pub_key_n=str(election.public_key.n),
+            pub_key_g=str(election.public_key.g),
+            authority_pub_key_hex=voter_service.get_authority_public_key_hex(),
+        )
 
     # Step 1 & 2: Voter generates secret and requests credential
     voter_secret, salt = NullifierEngine.generate_voter_keypair()

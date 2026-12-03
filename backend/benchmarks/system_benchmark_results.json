@@ -6,12 +6,14 @@
     "zkp_proof_gen_p95_ms": 650.91,
     "zkp_proof_ver_mean_ms": 638.893,
     "zkp_proof_ver_p95_ms": 657.895,
-    "nullifier_derivation_mean_ms": 16.8788,
+    "nullifier_derivation_mean_ms": 16.24,
+    "nullifier_derivation_p95_ms": 16.35,
     "dleq_gen_mean_ms": 61.527,
     "dleq_gen_p95_ms": 61.804,
     "dleq_ver_mean_ms": 70.096,
     "dleq_ver_p95_ms": 70.386,
-    "merkle_verify_mean_ms": 0.0033
+    "merkle_verify_mean_ms": 0.0035,
+    "merkle_verify_p95_ms": 0.0035
   },
   "attack_resilience": {
     "double_voting_rejection_rate_pct": 100.0,

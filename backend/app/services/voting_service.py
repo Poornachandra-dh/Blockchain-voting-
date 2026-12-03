@@ -42,6 +42,14 @@ class VotingService:
         if election.status != ElectionStatus.VOTING:
             raise ValueError(f"Election is in '{election.status}' state. Voting is not currently active.")
 
+        # 0. Canonical Nullifier Format & Candidate Vector Length Check
+        if len(submission.nullifier) != 64 or any(c not in "0123456789abcdef" for c in submission.nullifier):
+            raise ValueError("Invalid nullifier format: must be canonical 64-char lowercase hex.")
+        if len(submission.encrypted_vector) != len(election.candidates):
+            raise ValueError(
+                f"Ballot vector length mismatch: expected {len(election.candidates)}, got {len(submission.encrypted_vector)}."
+            )
+
         # 1. Check Nullifier Uniqueness (Double-voting prevention)
         if submission.nullifier in election.nullifiers_set:
             raise ValueError(

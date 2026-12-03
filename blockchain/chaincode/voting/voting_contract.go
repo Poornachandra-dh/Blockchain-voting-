@@ -40,7 +40,7 @@ type ElectionMetadata struct {
 	AuthorityPubKey string   `json:"authority_pub_key"`
 	BallotCount     int      `json:"ballot_count"`
 	MerkleRoot      string   `json:"merkle_root"`
-	TallyResults    []int    `json:"tally_results,omitempty"`
+	TallyResults    []int    `json:"tally_results"`
 	Status          string   `json:"status"` // "ACTIVE", "CLOSED", "TALLIED"
 }
 
@@ -105,10 +105,13 @@ func challengeFromCtx(hCtx string, label string) *big.Int {
 	return val
 }
 
-func verifyPaillierCDS94(zkpJSON string, encJSON string, pubKeyNStr string, electionID string) error {
+func verifyPaillierCDS94(zkpJSON string, encJSON string, pubKeyNStr string, electionID string, expectedCandidates int) error {
 	var items []encryptedItem
 	if err := json.Unmarshal([]byte(encJSON), &items); err != nil {
 		return fmt.Errorf("invalid encrypted_vector JSON: %v", err)
+	}
+	if expectedCandidates > 0 && len(items) != expectedCandidates {
+		return fmt.Errorf("ballot vector length %d does not match election candidate count %d", len(items), expectedCandidates)
 	}
 	var proof paillierZKP
 	if err := json.Unmarshal([]byte(zkpJSON), &proof); err != nil {
@@ -248,20 +251,18 @@ func verifyDLEQAndCredential(bindingJSON string, credSigHex string, authPubKeyHe
 		return fmt.Errorf("binding_proof metadata mismatch")
 	}
 
-	// Verify Ed25519 authority signature if authority key is configured
-	if authPubKeyHex != "" {
-		pubBytes, err := hex.DecodeString(authPubKeyHex)
-		if err != nil || len(pubBytes) != ed25519.PublicKeySize {
-			return fmt.Errorf("invalid authority public key")
-		}
-		sigBytes, err := hex.DecodeString(credSigHex)
-		if err != nil || len(sigBytes) != ed25519.SignatureSize {
-			return fmt.Errorf("invalid credential signature format")
-		}
-		msg := []byte(fmt.Sprintf("CREDENTIAL:%s:%s", electionID, strings.ToLower(bp.CommitmentID)))
-		if !ed25519.Verify(ed25519.PublicKey(pubBytes), msg, sigBytes) {
-			return fmt.Errorf("unauthorized ballot: Ed25519 credential signature invalid")
-		}
+	// Require Ed25519 authority signature verification
+	pubBytes, err := hex.DecodeString(authPubKeyHex)
+	if err != nil || len(pubBytes) != ed25519.PublicKeySize {
+		return fmt.Errorf("invalid or missing election authority public key")
+	}
+	sigBytes, err := hex.DecodeString(credSigHex)
+	if err != nil || len(sigBytes) != ed25519.SignatureSize {
+		return fmt.Errorf("invalid credential signature format")
+	}
+	msg := []byte(fmt.Sprintf("CREDENTIAL:%s:%s", electionID, strings.ToLower(bp.CommitmentID)))
+	if !ed25519.Verify(ed25519.PublicKey(pubBytes), msg, sigBytes) {
+		return fmt.Errorf("unauthorized ballot: Ed25519 credential signature invalid")
 	}
 
 	p, _ := new(big.Int).SetString(rfc3526PHex, 16)
@@ -331,8 +332,24 @@ func verifyDLEQAndCredential(bindingJSON string, credSigHex string, authPubKeyHe
 	return nil
 }
 
+func isLowerHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
 // InitElection initializes a new election parameters on the ledger
 func (s *SmartContract) InitElection(ctx contractapi.TransactionContextInterface, electionID string, title string, candidatesJSON string, pubKeyN string, pubKeyG string, authorityPubKeyHex string) error {
+	if !isLowerHex64(strings.ToLower(authorityPubKeyHex)) {
+		return fmt.Errorf("authorityPubKeyHex must be a valid 64-char hex Ed25519 public key")
+	}
 	exists, err := ctx.GetStub().GetState("ELECTION_" + electionID)
 	if err != nil {
 		return fmt.Errorf("failed to read world state: %v", err)
@@ -355,6 +372,7 @@ func (s *SmartContract) InitElection(ctx contractapi.TransactionContextInterface
 		AuthorityPubKey: authorityPubKeyHex,
 		BallotCount:     0,
 		MerkleRoot:      "0000000000000000000000000000000000000000000000000000000000000000",
+		TallyResults:    []int{},
 		Status:          "ACTIVE",
 	}
 
@@ -364,6 +382,9 @@ func (s *SmartContract) InitElection(ctx contractapi.TransactionContextInterface
 
 // CastBallot verifies credential signature, DLEQ binding proof, algebraic 1-of-K ZKP, and nullifier uniqueness atomically
 func (s *SmartContract) CastBallot(ctx contractapi.TransactionContextInterface, electionID string, nullifier string, encryptedVectorJSON string, zkpProofJSON string, bindingProofJSON string, credentialSigHex string, timestamp string) error {
+	if !isLowerHex64(nullifier) {
+		return fmt.Errorf("INVALID_NULLIFIER_ERROR: nullifier must be canonical 64-char lowercase hex")
+	}
 	// 1. Double Voting Check: Nullifier Uniqueness
 	nullifierKey := fmt.Sprintf("NULLIFIER_%s_%s", electionID, nullifier)
 	existingNullifier, err := ctx.GetStub().GetState(nullifierKey)
@@ -393,7 +414,7 @@ func (s *SmartContract) CastBallot(ctx contractapi.TransactionContextInterface, 
 	}
 
 	// 4. On-Chain Algebraic Paillier CDS94 1-of-K ZKP Verification
-	if err := verifyPaillierCDS94(zkpProofJSON, encryptedVectorJSON, meta.PublicKeyN, electionID); err != nil {
+	if err := verifyPaillierCDS94(zkpProofJSON, encryptedVectorJSON, meta.PublicKeyN, electionID, len(meta.Candidates)); err != nil {
 		return fmt.Errorf("ZKP_VERIFICATION_ERROR: %v", err)
 	}
 

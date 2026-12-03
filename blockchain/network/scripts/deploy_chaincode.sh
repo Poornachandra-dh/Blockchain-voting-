@@ -4,8 +4,8 @@ set -e
 ORDERER_CA=/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/ordererOrganizations/aegis.election/orderers/orderer.aegis.election/tls/ca.crt
 CHANNEL_NAME="votingchannel"
 CC_NAME="voting_cc"
-CC_VERSION="1.0"
-CC_SEQUENCE=1
+CC_VERSION="2.3"
+CC_SEQUENCE=5
 CC_SRC_PATH="/opt/gopath/src/github.com/hyperledger/fabric/peer/chaincode/voting"
 
 echo "=== Step 1: Packaging Chaincode ==="
@@ -128,6 +128,6 @@ peer chaincode invoke \
   -n ${CC_NAME} \
   --peerAddresses peer0.org1.ec.gov:7051 --tlsRootCertFiles /opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/peerOrganizations/org1.ec.gov/peers/peer0.org1.ec.gov/tls/ca.crt \
   --peerAddresses peer0.org2.observer.org:8051 --tlsRootCertFiles /opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/peerOrganizations/org2.observer.org/peers/peer0.org2.observer.org/tls/ca.crt \
-  -c '{"function":"InitElection","Args":["election-pesce-2026","PESCE Student Council Election 2026","[\"Candidate Alpha\",\"Candidate Beta\",\"Candidate Gamma\"]","12345678901234567890","12345678901234567891"]}'
+  -c '{"function":"InitElection","Args":["election-pesce-2026","PESCE Student Council Election 2026","[\"Candidate Alpha\",\"Candidate Beta\",\"Candidate Gamma\"]","12345678901234567890","12345678901234567891","0000000000000000000000000000000000000000000000000000000000000001"]}'
 
 echo "=== Chaincode Successfully Deployed and Initialized! ==="

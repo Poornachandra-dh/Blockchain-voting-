@@ -3,11 +3,10 @@ Live Integration Test: Hyperledger Fabric 3-Organization Consortium
 Tests:
 1. Consortium Peer & Orderer Connectivity
 2. Smart Contract (voting_cc) World State Query
-3. End-to-End Ballot Casting with 2-of-3 Endorsement
+3. End-to-End Ballot Casting with 2-of-3 Endorsement (Ed25519 + DLEQ + CDS94)
 4. Double-Voting Rejection Enforced by Blockchain Nullifier State
 """
 
-import pytest
 import uuid
 from app.services.fabric_service import fabric_service
 from app.services.election_service import election_service
@@ -17,6 +16,7 @@ from app.crypto.paillier import PaillierCrypto
 from app.crypto.nullifier import NullifierEngine
 from app.crypto.zkp import ZKPBallotVerifier
 from app.schemas.ballot import BallotSubmission
+from app.schemas.election import Candidate, ElectionCreate, ElectionStatus
 
 
 def test_fabric_network_health():
@@ -25,48 +25,89 @@ def test_fabric_network_health():
 
 
 def test_fabric_query_election():
-    """Verify smart contract world state query on votingchannel."""
-    election_meta = fabric_service.query_election("election-pesce-2026")
+    """Verify smart contract InitElection and QueryElection on votingchannel."""
+    import time
+    eid = f"query-test-{uuid.uuid4().hex[:8]}"
+    pub, _ = PaillierCrypto.generate_keypair(n_length=2048)
+    fabric_service.init_election(
+        election_id=eid,
+        title="Query Test Election",
+        candidates=["A", "B", "C", "D"],
+        pub_key_n=str(pub.n),
+        pub_key_g=str(pub.g),
+        authority_pub_key_hex=voter_service.get_authority_public_key_hex(),
+    )
+    election_meta = None
+    for _ in range(5):
+        election_meta = fabric_service.query_election(eid)
+        if election_meta is not None:
+            break
+        time.sleep(0.5)
     assert election_meta is not None
-    assert election_meta["election_id"] == "election-pesce-2026"
+    assert election_meta["election_id"] == eid
     assert election_meta["status"] == "ACTIVE"
 
 
 def test_live_blockchain_ballot_casting_and_double_voting():
     """
-    Submits a real encrypted ballot to Hyperledger Fabric peers,
+    Initializes a fresh election on Fabric with 2048-bit Paillier + Ed25519 keys,
+    submits a real encrypted ballot with CDS94 + DLEQ proofs,
     collects 2-of-3 endorsement, commits the block,
-    and then asserts that re-submitting with the same nullifier is REJECTED by consensus.
+    and asserts that re-submitting with the same nullifier is REJECTED.
     """
-    election = election_service.get_election("election-pesce-2026")
+    created = election_service.create_election(
+        ElectionCreate(
+            title=f"Live Consortium Test {uuid.uuid4().hex[:6]}",
+            description="Live Fabric Endorsement Test",
+            candidates=[
+                Candidate(id=0, name="Cand A", party="Party A"),
+                Candidate(id=1, name="Cand B", party="Party B"),
+                Candidate(id=2, name="Cand C", party="Party C"),
+                Candidate(id=3, name="NOTA", party="Independent"),
+            ],
+        )
+    )
+    election = election_service.get_election(created.id)
     assert election is not None
-    from app.schemas.election import ElectionStatus
     election.status = ElectionStatus.VOTING
 
-    # Step 1: Generate voter secret & credentials
+    fabric_service.init_election(
+        election_id=election.id,
+        title=election.title,
+        candidates=[c.name for c in election.candidates],
+        pub_key_n=str(election.public_key.n),
+        pub_key_g=str(election.public_key.g),
+        authority_pub_key_hex=voter_service.get_authority_public_key_hex(),
+    )
+
+    # Step 1: Generate voter secret & signed Ed25519 credential
     voter_secret, salt = NullifierEngine.generate_voter_keypair()
     c_id = NullifierEngine.create_identity_commitment(voter_secret, salt)
+    cred_sig = voter_service._authority_signing_key.sign(
+        f"CREDENTIAL:{election.id}:{c_id.lower()}".encode("utf-8")
+    ).hex()
 
     # Step 2: Encrypt vector (vote for Candidate 1)
     k = len(election.candidates)
     candidate_choice = 1
     vote_vec = [1 if i == candidate_choice else 0 for i in range(k)]
-    enc_vector = PaillierCrypto.encrypt_vector(election.public_key, vote_vec)
+    enc_vector, randomness = PaillierCrypto.encrypt_vector_with_randomness(election.public_key, vote_vec)
     pk_dict = PaillierCrypto.serialize_public_key(election.public_key)
 
-    # Step 3: Compute Nullifier & ZKP Proofs
+    # Step 3: Compute Nullifier, CDS94 ZKP, and DLEQ Binding Proof
     nullifier = NullifierEngine.derive_nullifier(voter_secret, election.id)
     zkp_proof = ZKPBallotVerifier.generate_ballot_validity_proof(
         vote_vector=vote_vec,
         encrypted_vector=enc_vector,
         public_key_n=pk_dict["n"],
-        election_id=election.id
+        election_id=election.id,
+        randomness=randomness,
     )
     binding_proof = NullifierEngine.generate_binding_proof(
         voter_secret=voter_secret,
         blinding_factor=salt,
         election_id=election.id,
-        ballot_commitment="test-ballot-commitment"
+        ballot_commitment=enc_vector[0]["ciphertext"][:16],
     )
 
     submission = BallotSubmission(
@@ -75,7 +116,7 @@ def test_live_blockchain_ballot_casting_and_double_voting():
         binding_proof=binding_proof,
         encrypted_vector=enc_vector,
         zkp_proof=zkp_proof,
-        candidate_index=candidate_choice
+        credential_signature=cred_sig,
     )
 
     # 1. Cast first ballot -> MUST SUCCEED on Fabric
@@ -84,7 +125,8 @@ def test_live_blockchain_ballot_casting_and_double_voting():
     assert receipt.tx_id is not None
     assert "ENDORSED_ON_CHAIN" in receipt.endorsements[0]
 
-    # 2. Attempt double voting with SAME nullifier -> MUST BE REJECTED by Blockchain
+    # 2. Attempt double voting with SAME nullifier -> MUST BE REJECTED
+    import pytest
     with pytest.raises(ValueError) as excinfo:
         voting_service.submit_ballot(submission)
     assert "Double Voting" in str(excinfo.value) or "already" in str(excinfo.value)

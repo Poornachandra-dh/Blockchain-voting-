@@ -142,42 +142,48 @@ def run_live_fabric_suite():
     merkle = MerkleTree([nf])
 
     for c in [1, 10, 25, 50]:
-        # Pre-build valid ballots so we measure Fabric endorsement + ordering + commit, not Python gen
-        prepared = [make_ballot(pub_key, election_id, i % 4) for i in range(c)]
+        # Repeat C=1 (20 sequential rounds) and C=10 (2x10 batches) so P95 has >= 20 samples
+        repeats = 20 if c == 1 else (2 if c == 10 else 1)
         latencies = []
+        tps_runs = []
         errors = 0
 
-        def submit_tx(item):
-            b_nf, b_enc, b_zkp, b_bp, b_sig = item
-            b_ts = datetime.now(timezone.utc).isoformat()
-            t_s = time.perf_counter()
-            fabric_service.cast_ballot(
-                election_id, b_nf, json.dumps(b_enc), json.dumps(b_zkp), json.dumps(b_bp), b_sig, b_ts
-            )
-            return (time.perf_counter() - t_s) * 1000
+        for _ in range(repeats):
+            prepared = [make_ballot(pub_key, election_id, i % 4) for i in range(c)]
 
-        t_wall0 = time.perf_counter()
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(c, 8)) as ex:
-            futs = [ex.submit(submit_tx, item) for item in prepared]
-            for fut in concurrent.futures.as_completed(futs):
-                try:
-                    latencies.append(fut.result())
-                except Exception as exc:
-                    errors += 1
-                    print(f"    [WARN] tx error at C={c}: {exc}")
-        wall = time.perf_counter() - t_wall0
-        tps = round(c / max(wall, 1e-4), 2)
+            def submit_tx(item):
+                b_nf, b_enc, b_zkp, b_bp, b_sig = item
+                b_ts = datetime.now(timezone.utc).isoformat()
+                t_s = time.perf_counter()
+                fabric_service.cast_ballot(
+                    election_id, b_nf, json.dumps(b_enc), json.dumps(b_zkp), json.dumps(b_bp), b_sig, b_ts
+                )
+                return (time.perf_counter() - t_s) * 1000
+
+            t_wall0 = time.perf_counter()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(c, 8)) as ex:
+                futs = [ex.submit(submit_tx, item) for item in prepared]
+                for fut in concurrent.futures.as_completed(futs):
+                    try:
+                        latencies.append(fut.result())
+                    except Exception as exc:
+                        errors += 1
+                        print(f"    [WARN] tx error at C={c}: {exc}")
+            wall = time.perf_counter() - t_wall0
+            tps_runs.append(c / max(wall, 1e-4))
+            for b_nf, b_enc, _, _, _ in prepared:
+                accepted_vectors.append(b_enc)
+                merkle.add_leaf(b_nf)
+
+        tps = round(statistics.mean(tps_runs), 2)
         mean_ms = round(statistics.mean(latencies), 2) if latencies else 0.0
         p50_ms = round(statistics.median(latencies), 2) if latencies else 0.0
         p95_ms = round(statistics.quantiles(latencies, n=20)[18], 2) if len(latencies) >= 20 else None
-        err_pct = round((errors / c) * 100.0, 2)
+        err_pct = round((errors / (c * repeats)) * 100.0, 2)
         print(f"  C={c:<3} | TPS: {tps:<6.2f} | Mean: {mean_ms:<7.2f} ms | P50: {p50_ms:<7.2f} ms | P95: {p95_ms} | Errors: {err_pct}%")
         fabric_tput.append({
             "c": c, "tps": tps, "mean_ms": mean_ms, "p50_ms": p50_ms, "p95_ms": p95_ms, "errors_pct": err_pct
         })
-        for b_nf, b_enc, _, _, _ in prepared:
-            accepted_vectors.append(b_enc)
-            merkle.add_leaf(b_nf)
 
     docker_stats = capture_docker_stats()
     print("\n=== 4. Committing FinalizeTally On-Chain ===")
