@@ -150,6 +150,38 @@ The JSON includes raw ballot latencies and the queried Fabric tally. The suite
 fails if the ledger reports a different ballot count, root, or tally from the
 benchmark workload.
 
+### Credential-binding experiment
+
+Run each command from the repository root with the backend Python environment
+active. Node.js 24 or newer runs the same TypeScript DLEQ generator used by
+the browser. This is an offline Node Web Crypto measurement of that client
+code and a separate Python DLEQ verification measurement. It excludes ballot
+encryption, signing, HTTP, and Fabric confirmation.
+
+```bash
+PYTHONPATH=backend python backend/benchmarks/credential_binding.py binding-local.json
+```
+
+The timing output retains raw samples and mean, median, P95, and sample
+standard deviation for each trial. Run the live workload separately with the
+existing Fabric network and chaincode checks enabled. Each trial creates a
+fresh synthetic election and saves transaction and batch timing data:
+
+```bash
+FABRIC_BENCHMARK_TRIALS=3 FABRIC_BENCHMARK_OUTPUT=fabric-live-local.json \
+  PYTHONPATH=backend python backend/benchmarks/fabric_live_benchmark.py
+```
+
+To test the complete voting path, run the live test suite in the backend
+directory. The test database is isolated. The test submits competing keys
+for one eligible account, replays the winning request in a fresh issuer
+process, casts the encrypted ballot, finalises the tally, and invokes the
+verifier in a separate process.
+
+```bash
+(cd backend && python -m pytest -q tests/test_fabric_consortium_live.py)
+```
+
 ### Synthetic electoral roll and durable credentials
 
 The seeded synthetic voter accounts are the eligible roll. Public

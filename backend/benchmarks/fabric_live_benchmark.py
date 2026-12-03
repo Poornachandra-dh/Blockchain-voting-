@@ -58,7 +58,7 @@ def capture_docker_stats():
     return stats
 
 
-def run_live_fabric_suite():
+def run_live_fabric_suite(output_path: Path):
     assert fabric_service.is_network_online(), "Fabric CLI container is offline!"
     election_id = f"live-eval-{uuid.uuid4().hex[:8]}"
     pub_key, priv_key = PaillierCrypto.generate_keypair(n_length=2048)
@@ -147,6 +147,7 @@ def run_live_fabric_suite():
         repeats = 20 if c == 1 else (2 if c == 10 else 1)
         latencies = []
         tps_runs = []
+        batches = []
         errors = 0
 
         for _ in range(repeats):
@@ -177,6 +178,7 @@ def run_live_fabric_suite():
                         print(f"    [WARN] tx error at C={c}: {exc}")
             wall = time.perf_counter() - t_wall0
             tps_runs.append(succeeded / max(wall, 1e-4))
+            batches.append({"submitted": c, "committed": succeeded, "elapsed_seconds": wall})
 
         tps = round(statistics.mean(tps_runs), 2)
         mean_ms = round(statistics.mean(latencies), 2) if latencies else 0.0
@@ -186,7 +188,7 @@ def run_live_fabric_suite():
         print(f"  C={c:<3} | TPS: {tps:<6.2f} | Mean: {mean_ms:<7.2f} ms | P50: {p50_ms:<7.2f} ms | P95: {p95_ms} | Errors: {err_pct}%")
         fabric_tput.append({
             "c": c, "tps": tps, "mean_ms": mean_ms, "p50_ms": p50_ms, "p95_ms": p95_ms,
-            "errors_pct": err_pct, "raw_latencies_ms": [round(x, 2) for x in latencies],
+            "errors_pct": err_pct, "raw_latencies_ms": latencies, "batches": batches,
         })
 
     docker_stats = capture_docker_stats()
@@ -223,7 +225,6 @@ def run_live_fabric_suite():
         "docker_stats": docker_stats,
         "on_chain_election": on_chain_meta,
     }
-    output_path = Path(os.getenv("FABRIC_BENCHMARK_OUTPUT", "backend/benchmarks/fabric_live_results.json"))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w") as f:
         json.dump(out, f, indent=2)
@@ -231,4 +232,10 @@ def run_live_fabric_suite():
 
 
 if __name__ == "__main__":
-    run_live_fabric_suite()
+    trials = int(os.getenv("FABRIC_BENCHMARK_TRIALS", "1"))
+    if trials < 1:
+        raise SystemExit("FABRIC_BENCHMARK_TRIALS must be positive.")
+    output = Path(os.getenv("FABRIC_BENCHMARK_OUTPUT", "backend/benchmarks/fabric_live_results.json"))
+    for trial in range(1, trials + 1):
+        target = output if trials == 1 else output.with_name(f"{output.stem}-trial-{trial}{output.suffix}")
+        run_live_fabric_suite(target)
