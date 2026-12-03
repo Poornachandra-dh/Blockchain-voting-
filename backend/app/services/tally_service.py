@@ -8,6 +8,7 @@ Handles:
 
 from typing import Dict, Any, List
 import json
+import os
 from app.crypto.paillier import PaillierCrypto
 from app.crypto.threshold import ThresholdCoordinator
 from app.schemas.election import ElectionStatus
@@ -71,16 +72,22 @@ class TallyService:
         ):
             raise RuntimeError("Tally decryption proof self-check failed.")
 
-        election.final_tally = final_totals
-        election.tally_proof = tally_proof
-        election.status = ElectionStatus.TALLIED
-
+        # Commit tally & Merkle root to Fabric BEFORE publishing local TALLIED state
+        fabric_committed = False
         if fabric_service.is_network_online():
             fabric_service.finalize_tally(
                 election_id=election_id,
                 merkle_root=election.merkle_root,
                 tally_results_json=json.dumps(final_totals),
             )
+            fabric_committed = True
+        elif os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
+            raise RuntimeError("Fabric network unavailable: fail-closed mode rejects local-only tally finalization.")
+
+        election.final_tally = final_totals
+        election.tally_proof = tally_proof
+        election.fabric_tally_committed = fabric_committed
+        election.status = ElectionStatus.TALLIED
 
         # 4. Map Totals to Candidates
         total_votes = sum(final_totals)
@@ -105,6 +112,7 @@ class TallyService:
         return {
             "election_id": election_id,
             "total_ballots": len(election.accepted_ballots),
+            "fabric_tally_committed": fabric_committed,
             "aggregate_vector": aggregate_vector,
             "tally_proof": tally_proof,
             "candidate_results": [c.model_dump() for c in candidate_results],

@@ -184,7 +184,8 @@ def run_live_fabric_suite():
         err_pct = round((errors / (c * repeats)) * 100.0, 2)
         print(f"  C={c:<3} | TPS: {tps:<6.2f} | Mean: {mean_ms:<7.2f} ms | P50: {p50_ms:<7.2f} ms | P95: {p95_ms} | Errors: {err_pct}%")
         fabric_tput.append({
-            "c": c, "tps": tps, "mean_ms": mean_ms, "p50_ms": p50_ms, "p95_ms": p95_ms, "errors_pct": err_pct
+            "c": c, "tps": tps, "mean_ms": mean_ms, "p50_ms": p50_ms, "p95_ms": p95_ms,
+            "errors_pct": err_pct, "raw_latencies_ms": [round(x, 2) for x in latencies],
         })
 
     docker_stats = capture_docker_stats()
@@ -197,7 +198,10 @@ def run_live_fabric_suite():
 
     out = {
         "election_id": election_id,
+        "command": "PYTHONPATH=backend ./backend/venv/bin/python3 backend/benchmarks/fabric_live_benchmark.py",
         "chaincode_version": "voting_cc_2.4",
+        "worker_cap": 8,
+        "batch_sizes": [1, 10, 25, 50],
         "on_chain_checks": {
             "valid_ballot_committed": True,
             "double_voting_rejected_on_chain": True,

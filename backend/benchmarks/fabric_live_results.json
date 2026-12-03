@@ -1,6 +1,14 @@
 {
   "election_id": "live-eval-bab2fbfc",
+  "command": "PYTHONPATH=backend ./backend/venv/bin/python3 backend/benchmarks/fabric_live_benchmark.py",
   "chaincode_version": "voting_cc_2.4",
+  "worker_cap": 8,
+  "batch_sizes": [
+    1,
+    10,
+    25,
+    50
+  ],
   "on_chain_checks": {
     "valid_ballot_committed": true,
     "double_voting_rejected_on_chain": true,

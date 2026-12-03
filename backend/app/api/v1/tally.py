@@ -34,6 +34,7 @@ def get_election_results(election_id: str):
     return {
         "election_id": election_id,
         "status": election.status,
+        "fabric_tally_committed": getattr(election, "fabric_tally_committed", False),
         "total_ballots": len(election.accepted_ballots),
         "results": [
             {
