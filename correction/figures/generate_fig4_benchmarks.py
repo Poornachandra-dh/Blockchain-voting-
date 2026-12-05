@@ -20,7 +20,7 @@ with open(os.path.join(ROOT, "backend/benchmarks/tally_benchmark_results.json"))
 
 runs = []
 for trial in (1, 2, 3):
-    with open(os.path.join(ROOT, f"backend/benchmarks/fabric-v28-seq10-trial-{trial}.json")) as f:
+    with open(os.path.join(ROOT, f"backend/benchmarks/fabric-v29-seq11-trial-{trial}.json")) as f:
         runs.append(json.load(f)["fabric_throughput"])
 
 plt.rcParams["font.family"] = "sans-serif"
