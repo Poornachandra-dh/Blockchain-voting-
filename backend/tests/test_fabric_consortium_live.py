@@ -169,7 +169,7 @@ def test_live_blockchain_ballot_casting_and_double_voting(tmp_path):
         voter_secret=voter_secret,
         blinding_factor=salt,
         election_id=election.id,
-        ballot_commitment=enc_vector[0]["ciphertext"][:16],
+        ballot_commitment=NullifierEngine.ballot_commitment(election.id, pk_dict["n"], enc_vector),
     )
 
     submission = BallotSubmission(

@@ -203,7 +203,7 @@ def test_end_to_end_voting_and_audit(monkeypatch):
         voter_secret=voter_secret,
         blinding_factor=salt,
         election_id=election.id,
-        ballot_commitment=enc_vector[0]["ciphertext"][:16]
+        ballot_commitment=NullifierEngine.ballot_commitment(election.id, pk_dict["n"], enc_vector)
     )
 
     # Step 4: Cast Ballot (forged credential signature must be rejected)
@@ -226,6 +226,23 @@ def test_end_to_end_voting_and_audit(monkeypatch):
         binding_proof=binding_proof,
         credential_signature=cred.authority_signature,
     )
+    other_choice = [1, 0, 0, 0]
+    other_vector, other_randomness = PaillierCrypto.encrypt_vector_with_randomness(
+        election.public_key, other_choice
+    )
+    other_proof = ZKPBallotVerifier.generate_ballot_validity_proof(
+        other_choice, other_vector, pk_dict["n"], election.id, other_randomness
+    )
+    assert ZKPBallotVerifier.verify_ballot_validity_proof(
+        other_proof, other_vector, pk_dict["n"], election.id
+    )
+    mismatched = submission.model_copy(update={
+        "encrypted_vector": other_vector, "zkp_proof": other_proof,
+    })
+    with pytest.raises(ValueError, match="does not match the encrypted ballot"):
+        voting_service.submit_ballot(mismatched)
+    assert nullifier not in election.nullifiers_set
+
     receipt = voting_service.submit_ballot(submission)
     assert receipt.tx_id.startswith("tx-")
     assert receipt.merkle_root == election.merkle_root
@@ -305,3 +322,14 @@ def test_shamir_threshold_reconstruction():
     assert not hasattr(election, "private_key")
 
 
+
+
+def test_ballot_commitment_transcript():
+    vector = [{"ciphertext": "123", "exponent": 0}, {"ciphertext": "456", "exponent": 0}]
+    digest = NullifierEngine.ballot_commitment("é|1", "77", vector)
+    assert digest == "5b26918a7601c3c2499bf149f11f2b9662de7bccb4c097d778dcd1b556a2083a"
+    assert NullifierEngine.ballot_commitment("é|1", "77", vector[::-1]) != digest
+    assert NullifierEngine.ballot_commitment("é|2", "77", vector) != digest
+    assert NullifierEngine.ballot_commitment("é|1", "79", vector) != digest
+    with pytest.raises(ValueError, match="canonical positive integer"):
+        NullifierEngine.ballot_commitment("é|1", "77", [{"ciphertext": "123", "exponent": 1}])

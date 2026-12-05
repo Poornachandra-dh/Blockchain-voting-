@@ -78,7 +78,7 @@ type mockTxContext struct {
 	ci   cid.ClientIdentity
 }
 
-func (c *mockTxContext) GetStub() shim.ChaincodeStubInterface { return c.stub }
+func (c *mockTxContext) GetStub() shim.ChaincodeStubInterface  { return c.stub }
 func (c *mockTxContext) GetClientIdentity() cid.ClientIdentity { return c.ci }
 
 func setupElectionForAuthTest(t *testing.T) (*SmartContract, *mockStub) {
@@ -195,5 +195,23 @@ func TestValidateTallyTotals(t *testing.T) {
 				t.Fatalf("validateTallyTotals returned %v", err)
 			}
 		})
+	}
+}
+
+func TestBallotCommitmentTranscript(t *testing.T) {
+	const vector = `[{"ciphertext":"123","exponent":0},{"ciphertext":"456","exponent":0}]`
+	const expected = "5b26918a7601c3c2499bf149f11f2b9662de7bccb4c097d778dcd1b556a2083a"
+	got, err := ballotCommitment("é|1", "77", vector)
+	if err != nil || got != expected {
+		t.Fatalf("ballot commitment = %q, %v", got, err)
+	}
+	for _, invalid := range []string{
+		`[{"ciphertext":"0123","exponent":0}]`,
+		`[{"ciphertext":"123","exponent":1}]`,
+		`[{"ciphertext":"123"}]`,
+	} {
+		if _, err := ballotCommitment("é|1", "77", invalid); err == nil {
+			t.Errorf("accepted invalid integer ballot %s", invalid)
+		}
 	}
 }

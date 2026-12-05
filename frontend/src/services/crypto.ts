@@ -274,7 +274,7 @@ export class ClientCrypto {
     };
 
     const bindingProof = await this.generateBindingProof(
-      voterSecret, electionId, encryptedVector[0].ciphertext.slice(0, 16)
+      voterSecret, electionId, await this.ballotCommitment(electionId, publicKeyN, encryptedVector)
     );
 
     return {
@@ -285,6 +285,23 @@ export class ClientCrypto {
       binding_proof: bindingProof,
       credential_signature: credentialSignature,
     };
+  }
+
+  public static async ballotCommitment(
+    electionId: string,
+    modulus: string,
+    encryptedVector: { ciphertext: string; exponent: number }[]
+  ): Promise<string> {
+    const electionHex = Array.from(new TextEncoder().encode(electionId), byte =>
+      byte.toString(16).padStart(2, '0')
+    ).join('');
+    const ciphertexts = encryptedVector.map(({ ciphertext, exponent }) => {
+      if (!ciphertext || ciphertext[0] === '0' || /[^0-9]/.test(ciphertext) || exponent !== 0) {
+        throw new Error('Expected a canonical positive integer ballot ciphertext.');
+      }
+      return ciphertext;
+    });
+    return this.sha256(['ballot-binding-v1', electionHex, modulus, ...ciphertexts].join('|'));
   }
 
   public static async generateBindingProof(

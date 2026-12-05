@@ -4,7 +4,7 @@ set -e
 ORDERER_CA=/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/ordererOrganizations/aegis.election/orderers/orderer.aegis.election/tls/ca.crt
 CHANNEL_NAME="votingchannel"
 CC_NAME="voting_cc"
-CC_VERSION="2.4"
+CC_VERSION="${CC_VERSION:-2.4}"
 CC_SEQUENCE="${CC_SEQUENCE:-6}"
 CC_SRC_PATH="/opt/gopath/src/github.com/hyperledger/fabric/peer/chaincode/voting"
 

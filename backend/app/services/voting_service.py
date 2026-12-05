@@ -72,11 +72,17 @@ class VotingService:
         ):
             raise ValueError("Cryptographic verification failed: Binding proof metadata mismatch.")
 
+        pk_serialized = PaillierCrypto.serialize_public_key(election.public_key)
+        expected_commitment = NullifierEngine.ballot_commitment(
+            submission.election_id, pk_serialized["n"], submission.encrypted_vector
+        )
+        if submission.binding_proof.get("ballot_commitment") != expected_commitment:
+            raise ValueError("Binding proof does not match the encrypted ballot.")
+
         if not NullifierEngine.verify_binding_proof(submission.binding_proof):
             raise ValueError("Cryptographic verification failed: Nullifier DLEQ binding proof is invalid.")
 
         # 4. Verify Algebraic Zero-Knowledge Ballot Validity Proof (Paillier CDS94 1-of-K)
-        pk_serialized = PaillierCrypto.serialize_public_key(election.public_key)
         is_zkp_valid = ZKPBallotVerifier.verify_ballot_validity_proof(
             proof=submission.zkp_proof,
             encrypted_vector=submission.encrypted_vector,

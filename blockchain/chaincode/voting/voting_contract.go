@@ -243,13 +243,37 @@ func verifyPaillierCDS94(zkpJSON string, encJSON string, pubKeyNStr string, elec
 	return nil
 }
 
-func verifyDLEQAndCredential(bindingJSON string, credSigHex string, authPubKeyHex string, electionID string, nullifier string) error {
+// ballotCommitment hashes the versioned transcript of the ordered integer ballot.
+func ballotCommitment(electionID, modulus, encryptedVectorJSON string) (string, error) {
+	var items []struct {
+		Ciphertext string `json:"ciphertext"`
+		Exponent   *int   `json:"exponent"`
+	}
+	if err := json.Unmarshal([]byte(encryptedVectorJSON), &items); err != nil {
+		return "", fmt.Errorf("invalid encrypted ballot: %w", err)
+	}
+	fields := []string{"ballot-binding-v1", hex.EncodeToString([]byte(electionID)), modulus}
+	for _, item := range items {
+		if item.Exponent == nil || *item.Exponent != 0 || len(item.Ciphertext) == 0 || item.Ciphertext[0] == '0' ||
+			strings.ContainsFunc(item.Ciphertext, func(r rune) bool { return r < '0' || r > '9' }) {
+			return "", fmt.Errorf("expected a canonical positive integer ballot ciphertext")
+		}
+		fields = append(fields, item.Ciphertext)
+	}
+	return sha256Hex(strings.Join(fields, "|")), nil
+}
+
+func verifyDLEQAndCredential(bindingJSON string, credSigHex string, authPubKeyHex string, electionID string, nullifier string, expectedCommitment string) error {
 	var bp dleqBindingProof
 	if err := json.Unmarshal([]byte(bindingJSON), &bp); err != nil {
 		return fmt.Errorf("invalid binding_proof JSON: %v", err)
 	}
 	if bp.ElectionID != electionID || !strings.EqualFold(bp.Nullifier, nullifier) {
 		return fmt.Errorf("binding_proof metadata mismatch")
+	}
+
+	if bp.BallotCommitment != expectedCommitment {
+		return fmt.Errorf("binding proof does not match the encrypted ballot")
 	}
 
 	// Require Ed25519 authority signature verification
@@ -427,7 +451,11 @@ func (s *SmartContract) CastBallot(ctx contractapi.TransactionContextInterface, 
 	}
 
 	// 3. On-Chain Ed25519 Credential + Chaum-Pedersen DLEQ Nullifier Verification
-	if err := verifyDLEQAndCredential(bindingProofJSON, credentialSigHex, meta.AuthorityPubKey, electionID, nullifier); err != nil {
+	expectedCommitment, err := ballotCommitment(electionID, meta.PublicKeyN, encryptedVectorJSON)
+	if err != nil {
+		return err
+	}
+	if err := verifyDLEQAndCredential(bindingProofJSON, credentialSigHex, meta.AuthorityPubKey, electionID, nullifier, expectedCommitment); err != nil {
 		return fmt.Errorf("CREDENTIAL_BINDING_ERROR: %v", err)
 	}
 

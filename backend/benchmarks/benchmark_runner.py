@@ -72,7 +72,7 @@ def run_performance_benchmarks():
         t_nf.append((time.perf_counter() - t0) * 1000)
 
         t0 = time.perf_counter()
-        bp = NullifierEngine.generate_binding_proof(sk_bench, salt_bench, election_id, sample_enc_vector[0]["ciphertext"][:16])
+        bp = NullifierEngine.generate_binding_proof(sk_bench, salt_bench, election_id, NullifierEngine.ballot_commitment(election_id, pub_n_str, sample_enc_vector))
         t_dleq_gen.append((time.perf_counter() - t0) * 1000)
 
         t0 = time.perf_counter()
@@ -133,7 +133,7 @@ def run_performance_benchmarks():
     cred_sig = _sign_commitment(election_id, c_id)
     nf = NullifierEngine.derive_nullifier(voter_secret, election_id)
     enc_v, rnd_v = PaillierCrypto.encrypt_vector_with_randomness(pub, [1, 0, 0, 0])
-    ballot_comm = enc_v[0]["ciphertext"][:16]
+    ballot_comm = NullifierEngine.ballot_commitment(election_id, pub_n_str, enc_v)
     zkp = ZKPBallotVerifier.generate_ballot_validity_proof([1, 0, 0, 0], enc_v, pub_n_str, election_id, rnd_v)
     binding = NullifierEngine.generate_binding_proof(voter_secret, blinding_salt, election_id, ballot_comm)
 
@@ -187,7 +187,7 @@ def run_performance_benchmarks():
             v_sig = _sign_commitment(election_id, v_cid)
             v_nf = NullifierEngine.derive_nullifier(v_secret, election_id)
             v_enc, v_rnd = PaillierCrypto.encrypt_vector_with_randomness(pub, [0, 1, 0, 0])
-            b_comm = v_enc[0]["ciphertext"][:16]
+            b_comm = NullifierEngine.ballot_commitment(election_id, pub_n_str, v_enc)
             v_zkp = ZKPBallotVerifier.generate_ballot_validity_proof([0, 1, 0, 0], v_enc, pub_n_str, election_id, v_rnd)
             v_bind = NullifierEngine.generate_binding_proof(v_secret, v_salt, election_id, b_comm)
 

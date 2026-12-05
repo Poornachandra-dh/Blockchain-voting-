@@ -91,6 +91,24 @@ class NullifierEngine:
         nf_point_hex = cls.derive_nullifier_point(voter_secret, election_id)
         return hashlib.sha256(f"AEGIS-NF:{election_id}:{nf_point_hex}".encode("utf-8")).hexdigest()
 
+    @staticmethod
+    def ballot_commitment(election_id: str, modulus: str, encrypted_vector: list) -> str:
+        """Hash a versioned UTF-8 transcript of the ordered integer ballot."""
+        fields = ["ballot-binding-v1", election_id.encode("utf-8").hex(), modulus]
+        for item in encrypted_vector:
+            ciphertext = item.get("ciphertext")
+            if (
+                not isinstance(ciphertext, str)
+                or not ciphertext
+                or ciphertext[0] == "0"
+                or any(ch not in "0123456789" for ch in ciphertext)
+                or type(item.get("exponent")) is not int
+                or item["exponent"] != 0
+            ):
+                raise ValueError("Expected a canonical positive integer ballot ciphertext.")
+            fields.append(ciphertext)
+        return hashlib.sha256("|".join(fields).encode("utf-8")).hexdigest()
+
     @classmethod
     def generate_binding_proof(
         cls,
