@@ -32,16 +32,17 @@ type SmartContract struct {
 
 // ElectionMetadata represents the election configuration stored on-chain
 type ElectionMetadata struct {
-	ElectionID      string   `json:"election_id"`
-	Title           string   `json:"title"`
-	Candidates      []string `json:"candidates"`
-	PublicKeyN      string   `json:"public_key_n"`
-	PublicKeyG      string   `json:"public_key_g"`
-	AuthorityPubKey string   `json:"authority_pub_key"`
-	BallotCount     int      `json:"ballot_count"`
-	MerkleRoot      string   `json:"merkle_root"`
-	TallyResults    []int    `json:"tally_results"`
-	Status          string   `json:"status"` // "ACTIVE", "CLOSED", "TALLIED"
+	ElectionID             string   `json:"election_id"`
+	Title                  string   `json:"title"`
+	Candidates             []string `json:"candidates"`
+	PublicKeyN             string   `json:"public_key_n"`
+	PublicKeyG             string   `json:"public_key_g"`
+	AuthorityPubKey        string   `json:"authority_pub_key"`
+	AuthorizedFinalizerMSP string   `json:"authorized_finalizer_msp"`
+	BallotCount            int      `json:"ballot_count"`
+	MerkleRoot             string   `json:"merkle_root"`
+	TallyResults           []int    `json:"tally_results"`
+	Status                 string   `json:"status"` // "ACTIVE", "CLOSED", "TALLIED"
 }
 
 // BallotRecord represents an accepted encrypted ballot
@@ -337,6 +338,12 @@ func verifyDLEQAndCredential(bindingJSON string, credSigHex string, authPubKeyHe
 	return nil
 }
 
+const (
+	defaultFinalizerMSP = "Org1MSP"
+	finalizerAttrName   = "role"
+	finalizerAttrValue  = "election_finalizer"
+)
+
 func isLowerHex64(s string) bool {
 	if len(s) != 64 {
 		return false
@@ -368,17 +375,23 @@ func (s *SmartContract) InitElection(ctx contractapi.TransactionContextInterface
 		return fmt.Errorf("failed to parse candidates JSON: %v", err)
 	}
 
+	creatorMSP, err := ctx.GetClientIdentity().GetMSPID()
+	if err != nil || creatorMSP == "" {
+		return fmt.Errorf("cannot determine election creator MSP: %v", err)
+	}
+
 	meta := ElectionMetadata{
-		ElectionID:      electionID,
-		Title:           title,
-		Candidates:      candidates,
-		PublicKeyN:      pubKeyN,
-		PublicKeyG:      pubKeyG,
-		AuthorityPubKey: authorityPubKeyHex,
-		BallotCount:     0,
-		MerkleRoot:      "0000000000000000000000000000000000000000000000000000000000000000",
-		TallyResults:    []int{},
-		Status:          "ACTIVE",
+		ElectionID:             electionID,
+		Title:                  title,
+		Candidates:             candidates,
+		PublicKeyN:             pubKeyN,
+		PublicKeyG:             pubKeyG,
+		AuthorityPubKey:        authorityPubKeyHex,
+		AuthorizedFinalizerMSP: creatorMSP,
+		BallotCount:            0,
+		MerkleRoot:             "0000000000000000000000000000000000000000000000000000000000000000",
+		TallyResults:           []int{},
+		Status:                 "ACTIVE",
 	}
 
 	metaBytes, _ := json.Marshal(meta)
@@ -455,6 +468,9 @@ func (s *SmartContract) FinalizeTally(ctx contractapi.TransactionContextInterfac
 	if err := json.Unmarshal(electionBytes, &meta); err != nil {
 		return fmt.Errorf("corrupt election metadata: %v", err)
 	}
+	if err := authorizeFinalizer(ctx, meta.AuthorizedFinalizerMSP); err != nil {
+		return err
+	}
 	if meta.Status != "ACTIVE" {
 		return fmt.Errorf("cannot finalize election in state %s", meta.Status)
 	}
@@ -479,6 +495,32 @@ func (s *SmartContract) FinalizeTally(ctx contractapi.TransactionContextInterfac
 
 	updatedMetaBytes, _ := json.Marshal(meta)
 	return ctx.GetStub().PutState("ELECTION_"+electionID, updatedMetaBytes)
+}
+
+func authorizeFinalizer(ctx contractapi.TransactionContextInterface, expectedMSP string) error {
+	ci := ctx.GetClientIdentity()
+	if ci == nil {
+		return fmt.Errorf("UNAUTHORIZED_FINALIZER: missing client identity")
+	}
+	callerMSP, err := ci.GetMSPID()
+	if err != nil || callerMSP == "" {
+		return fmt.Errorf("UNAUTHORIZED_FINALIZER: cannot determine caller MSP: %v", err)
+	}
+	targetMSP := expectedMSP
+	if targetMSP == "" {
+		targetMSP = defaultFinalizerMSP
+	}
+	if callerMSP != targetMSP {
+		return fmt.Errorf("UNAUTHORIZED_FINALIZER: caller MSP %s is not authorized (expected %s)", callerMSP, targetMSP)
+	}
+	val, found, err := ci.GetAttributeValue(finalizerAttrName)
+	if err != nil {
+		return fmt.Errorf("UNAUTHORIZED_FINALIZER: failed to read %s attribute: %v", finalizerAttrName, err)
+	}
+	if !found || val != finalizerAttrValue {
+		return fmt.Errorf("UNAUTHORIZED_FINALIZER: caller lacks required %s=%s attribute", finalizerAttrName, finalizerAttrValue)
+	}
+	return nil
 }
 
 // validateTallyTotals checks the shape and ballot count of a single-choice result.

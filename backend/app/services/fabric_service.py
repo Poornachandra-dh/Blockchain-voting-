@@ -6,6 +6,7 @@ using the configured Aegis CLI and Endorsement Policies.
 
 import json
 import logging
+import os
 import subprocess
 from typing import Dict, Any, Optional
 
@@ -20,6 +21,11 @@ class FabricService:
         self.orderer_ca = "/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/ordererOrganizations/aegis.election/orderers/orderer.aegis.election/tls/ca.crt"
         self.peer1_tls = "/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/peerOrganizations/org1.ec.gov/peers/peer0.org1.ec.gov/tls/ca.crt"
         self.peer2_tls = "/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/peerOrganizations/org2.observer.org/peers/peer0.org2.observer.org/tls/ca.crt"
+        self.finalizer_msp_id = os.getenv("FABRIC_FINALIZER_MSPID", "Org1MSP")
+        self.finalizer_msp_path = os.getenv(
+            "FABRIC_FINALIZER_MSPCONFIGPATH",
+            "/opt/gopath/src/github.com/hyperledger/fabric/peer/crypto/peerOrganizations/org1.ec.gov/users/Finalizer@org1.ec.gov/msp",
+        )
 
     def is_network_online(self) -> bool:
         """Check if aegis_cli container is running and healthy."""
@@ -130,9 +136,12 @@ class FabricService:
         return json.loads(res.stdout)
 
     def finalize_tally(self, election_id: str, merkle_root: str, tally_results_json: str) -> Dict[str, Any]:
-        """Commits the Merkle root and final tally results on-chain under 2-of-3 endorsement."""
+        """Commits the Merkle root and final tally results on-chain under 2-of-3 endorsement using the authorized finalizer MSP identity."""
         cmd = [
-            "docker", "exec", self.cli_container,
+            "docker", "exec",
+            "-e", f"CORE_PEER_LOCALMSPID={self.finalizer_msp_id}",
+            "-e", f"CORE_PEER_MSPCONFIGPATH={self.finalizer_msp_path}",
+            self.cli_container,
             "peer", "chaincode", "invoke",
             "--waitForEvent",
             "-o", "orderer.aegis.election:7050",
