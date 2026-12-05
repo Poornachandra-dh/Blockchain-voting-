@@ -181,9 +181,23 @@ def test_live_blockchain_ballot_casting_and_double_voting(tmp_path):
         credential_signature=cred_sig,
     )
 
+    # Exercise the deployed contract's commitment check before a nullifier is spent.
+    wrong_commitment = {**binding_proof, "ballot_commitment": "0" * 64}
+    with pytest.raises(RuntimeError, match="binding proof does not match the encrypted ballot"):
+        fabric_service.cast_ballot(
+            election_id=election.id,
+            nullifier=nullifier,
+            encrypted_vector_json=json.dumps(enc_vector),
+            zkp_proof_json=json.dumps(zkp_proof),
+            binding_proof_json=json.dumps(wrong_commitment),
+            credential_sig_hex=cred_sig,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+        )
+
     cast = client.post("/api/v1/ballots/submit", json=submission.model_dump())
     assert cast.status_code == 201, cast.text
     assert "ENDORSED_ON_CHAIN" in cast.json()["endorsements"][0]
+    assert [record["nullifier"] for record in fabric_service.query_ballots(election.id)] == [nullifier]
 
     duplicate = client.post("/api/v1/ballots/submit", json=submission.model_dump())
     assert duplicate.status_code == 400
