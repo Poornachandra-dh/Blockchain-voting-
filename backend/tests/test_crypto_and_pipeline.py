@@ -10,6 +10,8 @@ Tests:
 7. Security: Duplicate-Vote Nullifier Attack Interception
 """
 
+import json
+
 import pytest
 from app.crypto.paillier import PaillierCrypto
 from app.crypto.nullifier import NullifierEngine
@@ -238,6 +240,20 @@ def test_end_to_end_voting_and_audit(monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(fabric_service, "is_network_online", lambda: True)
+        patch.setattr(fabric_service, "query_election", lambda _: {
+            "election_id": election.id, "status": "ACTIVE",
+            "candidates": [c.name for c in election.candidates],
+            "public_key_n": str(election.public_key.n),
+            "public_key_g": str(election.public_key.g),
+        })
+        patch.setattr(fabric_service, "query_ballots", lambda _: [])
+        with pytest.raises(ValueError, match="ballot count"):
+            tally_service.execute_tally_ceremony(election.id)
+        patch.setattr(fabric_service, "query_ballots", lambda _: [{
+            "election_id": election.id, "nullifier": nullifier,
+            "encrypted_vector": json.dumps(enc_vector),
+            "zkp_proof": json.dumps(zkp_proof),
+        }])
         patch.setattr(fabric_service, "finalize_tally", fail_finalization)
         with pytest.raises(RuntimeError, match="Fabric finalization failed"):
             tally_service.execute_tally_ceremony(election.id)
