@@ -76,7 +76,7 @@ def run_live_fabric_suite(output_path: Path):
     )
     print(f"  InitElection committed in {(time.perf_counter() - t0)*1000:.1f} ms")
 
-    print("\n=== 2. Testing On-Chain Security Enforcement (Go Chaincode voting_cc v2.4) ===")
+    print("\n=== 2. Testing On-Chain Security Enforcement (Go Chaincode voting_cc) ===")
     nf, enc_v, zkp, bp, cred_sig = make_ballot(pub_key, election_id, 1)
     ts = datetime.now(timezone.utc).isoformat()
 
