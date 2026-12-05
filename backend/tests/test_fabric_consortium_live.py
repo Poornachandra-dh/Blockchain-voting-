@@ -10,6 +10,7 @@ Tests:
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
+from pathlib import Path
 import subprocess
 import sys
 import uuid
@@ -145,6 +146,7 @@ def test_live_blockchain_ballot_casting_and_double_voting(tmp_path):
             voter_id, election.id, keys[winner],
         ],
         check=True, capture_output=True, text=True, timeout=60,
+        cwd=Path(__file__).resolve().parents[1],
     )
     assert json.loads(retry.stdout) == credential
     cred_sig = credential["authority_signature"]
@@ -238,5 +240,6 @@ def test_live_blockchain_ballot_casting_and_double_voting(tmp_path):
         capture_output=True,
         text=True,
         timeout=60,
+        cwd=Path(__file__).resolve().parents[1],
     )
     assert json.loads(verifier.stdout)["verified_totals"] == vote_vec
