@@ -40,3 +40,6 @@ desktop.ini
 *.log
 .env
 backend/.env
+
+# Private election authority state
+backend/.voting-state/

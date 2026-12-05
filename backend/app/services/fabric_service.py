@@ -103,20 +103,31 @@ class FabricService:
 
     def query_election(self, election_id: str) -> Optional[Dict[str, Any]]:
         """Queries election metadata from the world state."""
+        try:
+            result = self._query("QueryElection", election_id)
+        except (RuntimeError, json.JSONDecodeError):
+            return None
+        return result if isinstance(result, dict) else None
+
+    def query_ballots(self, election_id: str) -> list:
+        """Returns the ballot records visible to the selected peer."""
+        result = self._query("QueryAllBallots", election_id)
+        if not isinstance(result, list):
+            raise RuntimeError("Fabric did not return a ballot list.")
+        return result
+
+    def _query(self, function: str, election_id: str) -> Any:
         cmd = [
             "docker", "exec", self.cli_container,
             "peer", "chaincode", "query",
             "-C", self.channel_name,
             "-n", self.chaincode_name,
-            "-c", json.dumps({"function": "QueryElection", "Args": [election_id]})
+            "-c", json.dumps({"function": function, "Args": [election_id]})
         ]
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
         if res.returncode != 0:
-            return None
-        try:
-            return json.loads(res.stdout)
-        except json.JSONDecodeError:
-            return None
+            raise RuntimeError(f"Fabric {function} failed: {res.stderr.strip()}")
+        return json.loads(res.stdout)
 
     def finalize_tally(self, election_id: str, merkle_root: str, tally_results_json: str) -> Dict[str, Any]:
         """Commits the Merkle root and final tally results on-chain under 2-of-3 endorsement."""

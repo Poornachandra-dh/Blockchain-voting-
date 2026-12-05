@@ -7,11 +7,21 @@ Tests:
 4. Double-Voting Rejection Enforced by Blockchain Nullifier State
 """
 
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import json
+import subprocess
+import sys
 import uuid
+from threading import Barrier
+
+from fastapi.testclient import TestClient
+import pytest
+
+from main import app
 from app.services.fabric_service import fabric_service
 from app.services.election_service import election_service
 from app.services.voter_service import voter_service
-from app.services.voting_service import voting_service
 from app.crypto.paillier import PaillierCrypto
 from app.crypto.nullifier import NullifierEngine
 from app.crypto.zkp import ZKPBallotVerifier
@@ -48,7 +58,7 @@ def test_fabric_query_election():
     assert election_meta["status"] == "ACTIVE"
 
 
-def test_live_blockchain_ballot_casting_and_double_voting():
+def test_live_blockchain_ballot_casting_and_double_voting(tmp_path):
     """
     Initializes a fresh election on Fabric with 2048-bit Paillier + Ed25519 keys,
     submits a real encrypted ballot with CDS94 + DLEQ proofs,
@@ -80,12 +90,64 @@ def test_live_blockchain_ballot_casting_and_double_voting():
         authority_pub_key_hex=voter_service.get_authority_public_key_hex(),
     )
 
-    # Step 1: Generate voter secret & signed Ed25519 credential
-    voter_secret, salt = NullifierEngine.generate_voter_keypair()
-    c_id = NullifierEngine.create_identity_commitment(voter_secret, salt)
-    cred_sig = voter_service._authority_signing_key.sign(
-        f"CREDENTIAL:{election.id}:{c_id.lower()}".encode("utf-8")
-    ).hex()
+    client = TestClient(app)
+    endpoint = "/api/v1/voters/credential"
+    assert client.post("/api/v1/voters/register", json={
+        "voter_id": "OUTSIDE-ROLL",
+        "full_name": "Synthetic Ineligible Account",
+        "national_id": "SYNTHETIC-OUTSIDE-ROLL",
+        "district": "Test district",
+        "password": "synthetic-password",
+    }).status_code == 201
+
+    login = client.post("/api/v1/voters/login", json={
+        "voter_id": "OUTSIDE-ROLL", "password": "synthetic-password"
+    })
+    assert login.status_code == 200
+    denied = client.post(
+        endpoint,
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        json={
+            "voter_id": "OUTSIDE-ROLL",
+            "election_id": election.id,
+            "identity_commitment": NullifierEngine.create_identity_commitment("1234"),
+        },
+    )
+    assert denied.status_code == 400 and "not eligible" in denied.json()["detail"]
+
+    voter_id = "VOTER-001"
+    login = client.post("/api/v1/voters/login", json={"voter_id": voter_id, "password": "password123"})
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    choices = [NullifierEngine.generate_voter_keypair() for _ in range(2)]
+    keys = [NullifierEngine.create_identity_commitment(secret, salt) for secret, salt in choices]
+    barrier = Barrier(2)
+
+    def request_credential(key):
+        barrier.wait(timeout=10)
+        return client.post(endpoint, headers=headers, json={
+            "voter_id": voter_id, "election_id": election.id, "identity_commitment": key,
+        })
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        responses = list(workers.map(request_credential, keys))
+    assert sorted(response.status_code for response in responses) == [200, 400]
+    rejected = next(response for response in responses if response.status_code == 400)
+    assert "already been issued" in rejected.json()["detail"]
+    winner = next(index for index, response in enumerate(responses) if response.status_code == 200)
+    credential = responses[winner].json()
+    voter_secret, salt = choices[winner]
+    retry = subprocess.run(
+        [
+            sys.executable, "-c",
+            "import sys; from app.services.voter_service import voter_service; "
+            "print(voter_service.issue_anonymous_credential(*sys.argv[1:]).model_dump_json())",
+            voter_id, election.id, keys[winner],
+        ],
+        check=True, capture_output=True, text=True, timeout=60,
+    )
+    assert json.loads(retry.stdout) == credential
+    cred_sig = credential["authority_signature"]
 
     # Step 2: Encrypt vector (vote for Candidate 1)
     k = len(election.candidates)
@@ -119,18 +181,13 @@ def test_live_blockchain_ballot_casting_and_double_voting():
         credential_signature=cred_sig,
     )
 
-    # 1. Cast first ballot -> MUST SUCCEED on Fabric
-    receipt = voting_service.submit_ballot(submission)
-    assert receipt is not None
-    assert receipt.tx_id is not None
-    assert "ENDORSED_ON_CHAIN" in receipt.endorsements[0]
+    cast = client.post("/api/v1/ballots/submit", json=submission.model_dump())
+    assert cast.status_code == 201, cast.text
+    assert "ENDORSED_ON_CHAIN" in cast.json()["endorsements"][0]
 
-    # 2. Attempt double voting with SAME nullifier at gateway -> MUST BE REJECTED
-    import json, pytest
-    from datetime import datetime, timezone
-    with pytest.raises(ValueError) as excinfo:
-        voting_service.submit_ballot(submission)
-    assert "Double Voting" in str(excinfo.value) or "already" in str(excinfo.value)
+    duplicate = client.post("/api/v1/ballots/submit", json=submission.model_dump())
+    assert duplicate.status_code == 400
+    assert "Double Voting" in duplicate.json()["detail"]
 
     # 3. Bypass gateway and submit SAME nullifier directly to Fabric chaincode -> MUST BE REJECTED on-chain
     with pytest.raises(ValueError, match="Double voting detected"):
@@ -143,3 +200,28 @@ def test_live_blockchain_ballot_casting_and_double_voting():
             credential_sig_hex=cred_sig,
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
+
+    # Finalize through the authority API and verify via a separate process.
+    admin = client.post("/api/v1/voters/login", json={
+        "voter_id": "ADMIN-EC-01", "password": "admin123",
+    })
+    assert admin.status_code == 200
+    tally = client.post(
+        f"/api/v1/tally/{election.id}/execute",
+        headers={"Authorization": f"Bearer {admin.json()['access_token']}"},
+    )
+    assert tally.status_code == 200, tally.text
+    response = client.get(f"/api/v1/tally/{election.id}/results")
+    assert response.status_code == 200, response.text
+    results = response.json()
+    assert results["fabric_tally_committed"]
+    proof_file = tmp_path / "tally-results.json"
+    proof_file.write_text(json.dumps(results))
+    verifier = subprocess.run(
+        [sys.executable, "-m", "app.verify_fabric_tally", election.id, str(proof_file)],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert json.loads(verifier.stdout)["verified_totals"] == vote_vec

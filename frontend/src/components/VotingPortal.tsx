@@ -68,7 +68,7 @@ export const VotingPortal: React.FC<VotingPortalProps> = ({
       setSubmissionStep('Generating client-side ZKP 1-of-K selection proof...');
       await new Promise(r => setTimeout(r, 400));
 
-      const voterSecret = ClientCrypto.generateRandomHex(32);
+      const voterSecret = ClientCrypto.getElectionCredentialSecret(currentUser.id, election.id);
       const salt = ClientCrypto.generateRandomHex(32);
 
       setSubmissionStep('Obtaining Ed25519 anonymous credential token...');

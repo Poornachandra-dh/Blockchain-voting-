@@ -1,18 +1,14 @@
-"""
-AegisVote Voter Registration & Anonymous Credential Service
-Implements:
-1. NIST SP 800-63-3 compliant voter identity proofing & authentication.
-2. Electoral roll verification.
-3. Blind/Anonymous Credential issuance:
-   Signs voter identity commitment (C_id) without learning voter's private secret.
-"""
+"""Authenticate accounts and issue election-scoped credentials to the synthetic roll."""
 
 import hashlib
+import os
+from pathlib import Path
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, Optional, List
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from typing import Dict, Optional
 from cryptography.exceptions import InvalidSignature
+from app.crypto.nullifier import NullifierEngine
+from app.services.credential_store import CredentialStore
 from app.core.security import get_password_hash, verify_password
 from app.schemas.voter import VoterRegister, AnonymousCredentialOut
 from app.services.supabase_service import supabase_service
@@ -27,16 +23,20 @@ class VoterEntity:
         self.district = district
         self.password_hash = password_hash
         self.role = role
-        self.issued_elections: set = set()  # Tracks elections for which a credential was already issued
 
 
 class VoterService:
-    def __init__(self):
-        self._voters: Dict[str, VoterEntity] = {}
-        self._credentials: Dict[str, AnonymousCredentialOut] = {}
-        self._authority_signing_key = Ed25519PrivateKey.generate()
+    def __init__(self, credential_database: Optional[Path] = None):
+        default_db = Path(__file__).resolve().parents[2] / ".voting-state" / "credentials.sqlite3"
+        database = credential_database or Path(os.getenv("VOTING_CREDENTIAL_DB", str(default_db)))
+        self._credential_store = CredentialStore(database)
+        self._authority_signing_key = self._credential_store.authority_key()
         self._authority_public_key = self._authority_signing_key.public_key()
+        self._voters: Dict[str, VoterEntity] = {}
         self._seed_synthetic_voters()
+        self._eligible_voter_ids = frozenset(
+            voter_id for voter_id, voter in self._voters.items() if voter.role == "voter"
+        )
 
     def get_authority_public_key_hex(self) -> str:
         return self._authority_public_key.public_bytes_raw().hex()
@@ -46,7 +46,7 @@ class VoterService:
             payload = f"CREDENTIAL:{election_id}:{identity_commitment.lower()}".encode("utf-8")
             self._authority_public_key.verify(bytes.fromhex(signature_hex), payload)
             return True
-        except (InvalidSignature, ValueError, Exception):
+        except (InvalidSignature, ValueError):
             return False
 
     def _seed_synthetic_voters(self):
@@ -91,9 +91,14 @@ class VoterService:
         return entity
 
     def authenticate_voter(self, voter_id: str, plain_password: str) -> Optional[VoterEntity]:
-        # 1. Check Supabase cloud database first
+        # Keep synthetic roll credentials separate from externally authenticated accounts.
+        if voter_id in self._eligible_voter_ids:
+            voter = self._voters[voter_id]
+            return voter if verify_password(plain_password, voter.password_hash) else None
+
+        # Check Supabase for other accounts.
         sb_voter = supabase_service.get_voter(voter_id)
-        if sb_voter:
+        if sb_voter and sb_voter.get("voter_id") == voter_id:
             pwd_match = verify_password(plain_password, sb_voter.get("password_hash", ""))
             if pwd_match:
                 entity = VoterEntity(
@@ -120,27 +125,23 @@ class VoterService:
         election_id: str,
         identity_commitment: str
     ) -> AnonymousCredentialOut:
-        """
-        Issues an election-scoped anonymous credential.
-        Guarantees:
-        1. Voter must be authenticated and on the roll.
-        2. Exactly ONE credential per voter per election.
-        3. Identity is dissociated: the authority signs C_id and does not record the link
-           between voter_id and C_id on the public ledger.
-        """
-        voter = self._voters.get(voter_id)
-        if not voter:
-            raise ValueError(f"Voter '{voter_id}' not found on the electoral register.")
+        """Issue or replay the credential for an approved account and election key."""
+        if voter_id not in self._eligible_voter_ids:
+            raise ValueError("Voter account is not eligible on the synthetic electoral roll.")
 
-        if election_id in voter.issued_elections:
-            raise ValueError(
-                f"Voter '{voter_id}' has already been issued a credential for election '{election_id}'."
-            )
+        if not 1 <= len(identity_commitment) <= 512:
+            raise ValueError("Invalid credential public key.")
+        try:
+            point = int(identity_commitment, 16)
+        except ValueError as exc:
+            raise ValueError("Invalid credential public key.") from exc
+        if (
+            format(point, "x") != identity_commitment
+            or not 1 < point < NullifierEngine.P
+            or pow(point, NullifierEngine.Q, NullifierEngine.P) != 1
+        ):
+            raise ValueError("Invalid credential public key.")
 
-        # Mark voter as having received a credential for this election
-        voter.issued_elections.add(election_id)
-
-        # Ed25519 authority signature over (election_id, identity_commitment)
         sig_payload = f"CREDENTIAL:{election_id}:{identity_commitment.lower()}".encode("utf-8")
         authority_sig = self._authority_signing_key.sign(sig_payload).hex()
 
@@ -154,8 +155,7 @@ class VoterService:
             issued_at=datetime.now(timezone.utc).isoformat(),
             status="VALID"
         )
-        self._credentials[cred_id] = credential
-        return credential
+        return self._credential_store.issue(voter_id, credential)
 
 
 voter_service = VoterService()

@@ -123,6 +123,111 @@ docker exec aegis_cli /bin/bash /opt/gopath/src/github.com/hyperledger/fabric/pe
 
 ---
 
+### Live Fabric benchmark
+
+Run the benchmark from the repository root after the three peers have joined
+`votingchannel` and `voting_cc` v2.4 is committed. For a **new channel** with no
+chaincode definition, deploy v2.4 at sequence 1:
+
+```bash
+docker exec -e CC_SEQUENCE=1 aegis_cli /bin/bash /opt/gopath/src/github.com/hyperledger/fabric/peer/scripts/deploy_chaincode.sh
+```
+
+Skip deployment if v2.4 is already committed. For an upgrade, set
+`CC_SEQUENCE` to one more than the current committed sequence. The benchmark
+creates a new election each run.
+
+With the backend requirements installed in the active Python environment,
+run the live integration tests and capture the benchmark in a separate file:
+
+```bash
+(cd backend && python -m pytest -q tests/test_fabric_consortium_live.py)
+PYTHONPATH=backend FABRIC_BENCHMARK_OUTPUT=fabric_live_local.json \
+  python backend/benchmarks/fabric_live_benchmark.py
+```
+
+The JSON includes raw ballot latencies and the queried Fabric tally. The suite
+fails if the ledger reports a different ballot count, root, or tally from the
+benchmark workload.
+
+### Credential-binding experiment
+
+Run each command from the repository root with the backend Python environment
+active. Node.js 24 or newer runs the same TypeScript DLEQ generator used by
+the browser. This is an offline Node Web Crypto measurement of that client
+code and a separate Python DLEQ verification measurement. It excludes ballot
+encryption, signing, HTTP, and Fabric confirmation.
+
+```bash
+PYTHONPATH=backend python backend/benchmarks/credential_binding.py binding-local.json
+```
+
+The timing output retains raw samples and mean, median, P95, and sample
+standard deviation for each trial. Run the live workload separately with the
+existing Fabric network and chaincode checks enabled. Each trial creates a
+fresh synthetic election and saves transaction and batch timing data:
+
+```bash
+FABRIC_BENCHMARK_TRIALS=3 FABRIC_BENCHMARK_OUTPUT=fabric-live-local.json \
+  PYTHONPATH=backend python backend/benchmarks/fabric_live_benchmark.py
+```
+
+To test the complete voting path, run the live test suite in the backend
+directory. The test database is isolated. The test submits competing keys
+for one eligible account, replays the winning request in a fresh issuer
+process, casts the encrypted ballot, finalises the tally, and invokes the
+verifier in a separate process.
+
+```bash
+(cd backend && python -m pytest -q tests/test_fabric_consortium_live.py)
+```
+
+### Synthetic electoral roll and durable credentials
+
+The seeded synthetic voter accounts are the eligible roll. Public
+self-registration and other authenticated accounts do not add eligibility.
+The gateway issues credentials only for known elections in registration or
+voting. A private SQLite database stores the authority signing key and
+enforces a unique voter/election pair. Retrying with the same public key
+returns the stored credential. A different public key is rejected, even
+after an application restart or a local demo reset.
+
+The default database is `backend/.voting-state/credentials.sqlite3`; set
+`VOTING_CREDENTIAL_DB` to an absolute path to use a different persistent
+location. Use the same private database across backend workers on one host.
+Keep it private: it contains the signing key and the voter-to-credential
+association. A first deployment of this change generates a new issuer key
+if no database exists. Use it for a fresh Fabric election configured with
+that key; this change does not migrate already-issued credentials or recover
+election Paillier keys and local ballot state across restarts.
+
+The browser retains its credential secret in session storage for retries
+and reloads in the same tab. Closing the tab or clearing storage can make
+that credential unusable. Key recovery and cross-device voting are outside
+the demo workflow.
+
+### Verify a published tally from Fabric
+
+After finalizing an election through the application with Fabric online, save
+the JSON response from the public `/api/v1/tally/<election_id>/results` endpoint.
+Run the verifier from the repository root with the backend dependencies
+installed:
+
+```bash
+PYTHONPATH=backend python -m app.verify_fabric_tally <election_id> tally-results.json
+```
+
+Use `--cli-container <container>` to select a Fabric CLI container configured for
+a peer you trust. The verifier reads the finalized metadata and ballot records
+from that peer, verifies each ballot's one-choice proof, recomputes the
+ciphertext aggregates, and checks the published proof against the on-chain
+totals. It prints the verified totals or exits with a nonzero status. It
+uses no private decryption key and trusts the selected peer to return the
+complete committed ballot set. Chaincode versions that do not store the
+credential signature in the ballot record cannot support rechecking that
+signature from this query. The benchmark's direct-decryption output does
+not include an application tally proof.
+
 ### 2. Application Tier Execution (Backend & Frontend)
 
 #### Option A: One-Click Launch (Recommended for macOS)

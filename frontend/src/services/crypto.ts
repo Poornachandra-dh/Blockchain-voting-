@@ -104,6 +104,16 @@ export class ClientCrypto {
       .join('');
   }
 
+  public static getElectionCredentialSecret(voterId: string, electionId: string): string {
+    const key = JSON.stringify(['voting-credential', voterId, electionId]);
+    const existing = sessionStorage.getItem(key);
+    if (existing) return existing;
+
+    const secret = this.generateRandomHex(32);
+    sessionStorage.setItem(key, secret);
+    return secret;
+  }
+
   private static secretInt(voterSecret: string): bigint {
     return (BigInt('0x' + voterSecret) % (MODP_Q - 2n)) + 2n;
   }
@@ -263,7 +273,25 @@ export class ClientCrypto {
       },
     };
 
-    // 4. Deterministic Nullifier + Chaum-Pedersen DLEQ Binding Proof
+    const bindingProof = await this.generateBindingProof(
+      voterSecret, electionId, encryptedVector[0].ciphertext.slice(0, 16)
+    );
+
+    return {
+      election_id: electionId,
+      nullifier: bindingProof.nullifier,
+      encrypted_vector: encryptedVector,
+      zkp_proof: zkpProof,
+      binding_proof: bindingProof,
+      credential_signature: credentialSignature,
+    };
+  }
+
+  public static async generateBindingProof(
+    voterSecret: string,
+    electionId: string,
+    ballotCommitment: string,
+  ) {
     const sk = this.secretInt(voterSecret);
     const pkHex = this.modPow(MODP_G, sk, MODP_P).toString(16);
     const hE = await this.electionGenerator(electionId);
@@ -274,12 +302,11 @@ export class ClientCrypto {
     const t1Hex = this.modPow(MODP_G, w, MODP_P).toString(16);
     const t2Hex = this.modPow(hE, w, MODP_P).toString(16);
 
-    const ballotCommitment = encryptedVector[0].ciphertext.slice(0, 16);
     const bindingPreimage = `${pkHex}|${nfPointHex}|${electionId}|${ballotCommitment}|${t1Hex}|${t2Hex}`;
     const cInt = BigInt('0x' + (await this.sha256(bindingPreimage))) % MODP_Q;
     const rInt = (w + cInt * sk) % MODP_Q;
 
-    const bindingProof = {
+    return {
       commitment_id: pkHex,
       nullifier: nullifier,
       nf_point: nfPointHex,
@@ -289,15 +316,6 @@ export class ClientCrypto {
       response: rInt.toString(16),
       t1: t1Hex,
       t2: t2Hex,
-    };
-
-    return {
-      election_id: electionId,
-      nullifier: nullifier,
-      encrypted_vector: encryptedVector,
-      zkp_proof: zkpProof,
-      binding_proof: bindingProof,
-      credential_signature: credentialSignature,
     };
   }
 }
