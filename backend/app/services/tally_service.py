@@ -15,6 +15,7 @@ from app.schemas.election import ElectionStatus
 from app.schemas.audit import CandidateResult
 from app.services.election_service import election_service
 from app.services.fabric_service import fabric_service
+from app.verify_fabric_tally import verify_fabric_tally
 
 
 class TallyService:
@@ -75,11 +76,36 @@ class TallyService:
         # Commit tally & Merkle root to Fabric BEFORE publishing local TALLIED state
         fabric_committed = False
         if fabric_service.is_network_online():
-            fabric_service.finalize_tally(
-                election_id=election_id,
-                merkle_root=election.merkle_root,
-                tally_results_json=json.dumps(final_totals),
+            peer_election = fabric_service.query_election(election_id)
+            if peer_election is None or peer_election.get("status") not in {"ACTIVE", "TALLIED"}:
+                raise RuntimeError("Expected an active or finalized election on the selected Fabric peer.")
+            already_finalized = peer_election["status"] == "TALLIED"
+            if already_finalized and (
+                peer_election.get("merkle_root") != election.merkle_root
+                or peer_election.get("tally_results") != final_totals
+            ):
+                raise RuntimeError("Fabric already contains a different finalized tally.")
+            # Validate the proposed result against peer records before submitting it.
+            verify_fabric_tally(
+                election_id,
+                {
+                    **peer_election,
+                    "status": "TALLIED",
+                    "ballot_count": (
+                        peer_election.get("ballot_count")
+                        if already_finalized else len(all_encrypted_vectors)
+                    ),
+                    "tally_results": final_totals,
+                },
+                fabric_service.query_ballots(election_id),
+                tally_proof,
             )
+            if not already_finalized:
+                fabric_service.finalize_tally(
+                    election_id=election_id,
+                    merkle_root=election.merkle_root,
+                    tally_results_json=json.dumps(final_totals),
+                )
             fabric_committed = True
         elif os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
             raise RuntimeError("Fabric network unavailable: fail-closed mode rejects local-only tally finalization.")

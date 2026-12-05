@@ -455,20 +455,48 @@ func (s *SmartContract) FinalizeTally(ctx contractapi.TransactionContextInterfac
 	if err := json.Unmarshal(electionBytes, &meta); err != nil {
 		return fmt.Errorf("corrupt election metadata: %v", err)
 	}
+	if meta.Status != "ACTIVE" {
+		return fmt.Errorf("cannot finalize election in state %s", meta.Status)
+	}
+	if !isLowerHex64(merkleRoot) {
+		return fmt.Errorf("invalid Merkle root")
+	}
 	var results []int
 	if err := json.Unmarshal([]byte(tallyResultsJSON), &results); err != nil {
 		return fmt.Errorf("invalid tally_results JSON: %v", err)
 	}
 	ballots, err := s.QueryAllBallots(ctx, electionID)
-	if err == nil {
-		meta.BallotCount = len(ballots)
+	if err != nil {
+		return fmt.Errorf("cannot count committed ballots: %w", err)
 	}
+	if err := validateTallyTotals(results, len(meta.Candidates), len(ballots)); err != nil {
+		return err
+	}
+	meta.BallotCount = len(ballots)
 	meta.MerkleRoot = merkleRoot
 	meta.TallyResults = results
 	meta.Status = "TALLIED"
 
 	updatedMetaBytes, _ := json.Marshal(meta)
 	return ctx.GetStub().PutState("ELECTION_"+electionID, updatedMetaBytes)
+}
+
+// validateTallyTotals checks the shape and ballot count of a single-choice result.
+func validateTallyTotals(results []int, candidateCount int, ballotCount int) error {
+	if candidateCount == 0 || len(results) != candidateCount {
+		return fmt.Errorf("tally must contain one total per candidate")
+	}
+	remaining := ballotCount
+	for _, total := range results {
+		if total < 0 || total > remaining {
+			return fmt.Errorf("invalid candidate total for committed ballot count")
+		}
+		remaining -= total
+	}
+	if remaining != 0 {
+		return fmt.Errorf("candidate totals must sum to committed ballot count")
+	}
+	return nil
 }
 
 // QueryElection returns metadata for a given election
@@ -502,9 +530,10 @@ func (s *SmartContract) QueryAllBallots(ctx contractapi.TransactionContextInterf
 			return nil, err
 		}
 		var b BallotRecord
-		if err := json.Unmarshal(kv.Value, &b); err == nil {
-			ballots = append(ballots, &b)
+		if err := json.Unmarshal(kv.Value, &b); err != nil {
+			return nil, fmt.Errorf("invalid ballot record %s: %w", kv.Key, err)
 		}
+		ballots = append(ballots, &b)
 	}
 	return ballots, nil
 }
