@@ -226,7 +226,8 @@ export class ClientCrypto {
     const wSum = this.randomCoprimeBelow(n, n2);
     const aSum = this.modPow(wSum, n, n2);
 
-    const ctxParts: string[] = [electionId, n.toString()];
+    const nullifier = await this.deriveNullifier(voterSecret, electionId);
+    const ctxParts = ['paillier-selection-v2', nullifier, electionId, n.toString()];
     for (const c of ciphertexts) ctxParts.push(c.toString());
     for (const [a0, a1] of aPairs) {
       ctxParts.push(a0.toString(), a1.toString());
@@ -263,7 +264,7 @@ export class ClientCrypto {
     const zSum = (wSum * this.modPow(rProd, eSum, n2)) % n2;
 
     const zkpProof = {
-      type: 'PAILLIER_CDS94_NIZK',
+      type: 'PAILLIER_CDS94_NULLIFIER_V2',
       k_candidates: totalCandidates,
       election_id: electionId,
       bit_proofs: bitProofs,

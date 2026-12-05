@@ -70,6 +70,7 @@ class IndependentAuditor:
                 encrypted_vector=b["encrypted_vector"],
                 public_key_n=pub_n_str,
                 election_id=election_id,
+                nullifier=b["nullifier"] if b.get("zkp_proof", {}).get("type") != "PAILLIER_CDS94_NIZK" else None,
             )
             for b in election.accepted_ballots
         )

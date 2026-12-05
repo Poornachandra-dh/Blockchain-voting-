@@ -11,7 +11,7 @@ for Paillier ciphertexts over Z_{n^2}^*:
 import hashlib
 import math
 import secrets
-from typing import List, Dict, Any
+from typing import Optional, List, Dict, Any
 
 
 CHALLENGE_BITS = 128
@@ -38,6 +38,7 @@ class ZKPBallotVerifier:
         public_key_n: str,
         election_id: str,
         randomness: List[int],
+        nullifier: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Generates an algebraic Paillier CDS94 disjunctive 1-of-K proof + sum-to-1 proof.
@@ -96,6 +97,8 @@ class ZKPBallotVerifier:
 
         # 3. Fiat-Shamir context hash
         ctx_parts = [election_id, str(n)]
+        if nullifier is not None:
+            ctx_parts[:0] = ["paillier-selection-v2", nullifier]
         ctx_parts.extend(str(c) for c in ciphertexts)
         for a0, a1 in a_pairs:
             ctx_parts.append(str(a0))
@@ -133,7 +136,7 @@ class ZKPBallotVerifier:
         z_sum = (w_sum * pow(r_prod, e_sum, n2)) % n2
 
         return {
-            "type": "PAILLIER_CDS94_NIZK",
+            "type": "PAILLIER_CDS94_NIZK" if nullifier is None else "PAILLIER_CDS94_NULLIFIER_V2",
             "k_candidates": k_len,
             "election_id": election_id,
             "bit_proofs": bit_proofs,
@@ -149,6 +152,7 @@ class ZKPBallotVerifier:
         encrypted_vector: List[Dict[str, Any]],
         public_key_n: str,
         election_id: str,
+        nullifier: Optional[str] = None,
     ) -> bool:
         """
         Algebraically verifies:
@@ -156,7 +160,8 @@ class ZKPBallotVerifier:
         2. The product of all ciphertexts encrypts 1 (sum-to-1 n-th root proof).
         """
         try:
-            if proof.get("type") != "PAILLIER_CDS94_NIZK":
+            expected_type = "PAILLIER_CDS94_NIZK" if nullifier is None else "PAILLIER_CDS94_NULLIFIER_V2"
+            if proof.get("type") != expected_type:
                 return False
             if proof.get("election_id") != election_id:
                 return False
@@ -188,6 +193,8 @@ class ZKPBallotVerifier:
                 return False
 
             ctx_parts = [election_id, str(n)]
+            if nullifier is not None:
+                ctx_parts[:0] = ["paillier-selection-v2", nullifier]
             ctx_parts.extend(str(c) for c in ciphertexts)
             for bp in bit_proofs:
                 ctx_parts.append(str(int(bp["a0"])))

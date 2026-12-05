@@ -87,7 +87,8 @@ class VotingService:
             proof=submission.zkp_proof,
             encrypted_vector=submission.encrypted_vector,
             public_key_n=pk_serialized["n"],
-            election_id=submission.election_id
+            election_id=submission.election_id,
+            nullifier=submission.nullifier,
         )
         if not is_zkp_valid:
             raise ValueError("Zero-Knowledge verification failed: Ballot does not satisfy 1-of-K selection proof.")

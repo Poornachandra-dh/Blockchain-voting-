@@ -164,6 +164,7 @@ def test_live_blockchain_ballot_casting_and_double_voting(tmp_path):
         public_key_n=pk_dict["n"],
         election_id=election.id,
         randomness=randomness,
+        nullifier=nullifier,
     )
     binding_proof = NullifierEngine.generate_binding_proof(
         voter_secret=voter_secret,

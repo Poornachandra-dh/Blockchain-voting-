@@ -38,7 +38,7 @@ def make_ballot(pub_key, election_id: str, candidate_idx: int = 1):
     vec[candidate_idx] = 1
     enc_v, rnd = PaillierCrypto.encrypt_vector_with_randomness(pub_key, vec)
     pub_n = str(pub_key.n)
-    zkp = ZKPBallotVerifier.generate_ballot_validity_proof(vec, enc_v, pub_n, election_id, rnd)
+    zkp = ZKPBallotVerifier.generate_ballot_validity_proof(vec, enc_v, pub_n, election_id, rnd, nullifier=nf)
     bp = NullifierEngine.generate_binding_proof(sk, salt, election_id, NullifierEngine.ballot_commitment(election_id, pub_n, enc_v))
     return nf, enc_v, zkp, bp, cred_sig
 

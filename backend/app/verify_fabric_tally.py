@@ -65,6 +65,8 @@ def verify_fabric_tally(
             proof = json.loads(ballot["zkp_proof"])
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Cannot decode a committed ballot or its proof.") from exc
+        if not isinstance(proof, dict):
+            raise ValueError("Committed ballot validity proof is malformed.")
         if not isinstance(vector, list) or len(vector) != len(candidates):
             raise ValueError("Committed ballot has the wrong candidate count.")
         if not ZKPBallotVerifier.verify_ballot_validity_proof(
@@ -72,6 +74,7 @@ def verify_fabric_tally(
             encrypted_vector=vector,
             public_key_n=str(modulus),
             election_id=election_id,
+            nullifier=nullifier if proof.get("type") != "PAILLIER_CDS94_NIZK" else None,
         ):
             raise ValueError("Committed ballot validity proof failed.")
         vectors.append(vector)

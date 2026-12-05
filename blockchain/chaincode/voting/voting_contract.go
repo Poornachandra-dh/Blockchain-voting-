@@ -106,7 +106,7 @@ func challengeFromCtx(hCtx string, label string) *big.Int {
 	return val
 }
 
-func verifyPaillierCDS94(zkpJSON string, encJSON string, pubKeyNStr string, electionID string, expectedCandidates int) error {
+func verifyPaillierCDS94(zkpJSON string, encJSON string, pubKeyNStr string, electionID string, nullifier string, expectedCandidates int) error {
 	var items []encryptedItem
 	if err := json.Unmarshal([]byte(encJSON), &items); err != nil {
 		return fmt.Errorf("invalid encrypted_vector JSON: %v", err)
@@ -118,7 +118,7 @@ func verifyPaillierCDS94(zkpJSON string, encJSON string, pubKeyNStr string, elec
 	if err := json.Unmarshal([]byte(zkpJSON), &proof); err != nil {
 		return fmt.Errorf("invalid zkp_proof JSON: %v", err)
 	}
-	if proof.Type != "PAILLIER_CDS94_NIZK" {
+	if proof.Type != "PAILLIER_CDS94_NULLIFIER_V2" {
 		return fmt.Errorf("unsupported ZKP type: %s", proof.Type)
 	}
 	if proof.ElectionID != electionID {
@@ -163,7 +163,7 @@ func verifyPaillierCDS94(zkpJSON string, encJSON string, pubKeyNStr string, elec
 	}
 
 	ctxParts := make([]string, 0, 3+len(items)+2*len(proof.BitProofs))
-	ctxParts = append(ctxParts, electionID, n.String())
+	ctxParts = append(ctxParts, "paillier-selection-v2", nullifier, electionID, n.String())
 	for _, c := range ciphertexts {
 		ctxParts = append(ctxParts, c.String())
 	}
@@ -460,7 +460,7 @@ func (s *SmartContract) CastBallot(ctx contractapi.TransactionContextInterface, 
 	}
 
 	// 4. On-Chain Algebraic Paillier CDS94 1-of-K ZKP Verification
-	if err := verifyPaillierCDS94(zkpProofJSON, encryptedVectorJSON, meta.PublicKeyN, electionID, len(meta.Candidates)); err != nil {
+	if err := verifyPaillierCDS94(zkpProofJSON, encryptedVectorJSON, meta.PublicKeyN, electionID, nullifier, len(meta.Candidates)); err != nil {
 		return fmt.Errorf("ZKP_VERIFICATION_ERROR: %v", err)
 	}
 

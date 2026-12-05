@@ -198,6 +198,18 @@ def test_end_to_end_voting_and_audit(monkeypatch):
         public_key_n=pk_dict["n"],
         election_id=election.id,
         randomness=randomness,
+        nullifier=nullifier,
+    )
+    assert ZKPBallotVerifier.verify_ballot_validity_proof(
+        zkp_proof, enc_vector, pk_dict["n"], election.id, nullifier=nullifier
+    )
+    other_nullifier = ("0" if nullifier[0] != "0" else "1") + nullifier[1:]
+    assert not ZKPBallotVerifier.verify_ballot_validity_proof(
+        zkp_proof, enc_vector, pk_dict["n"], election.id, nullifier=other_nullifier
+    )
+    assert not ZKPBallotVerifier.verify_ballot_validity_proof(
+        {**zkp_proof, "type": "PAILLIER_CDS94_NIZK"},
+        enc_vector, pk_dict["n"], election.id, nullifier=nullifier,
     )
     binding_proof = NullifierEngine.generate_binding_proof(
         voter_secret=voter_secret,
@@ -231,10 +243,10 @@ def test_end_to_end_voting_and_audit(monkeypatch):
         election.public_key, other_choice
     )
     other_proof = ZKPBallotVerifier.generate_ballot_validity_proof(
-        other_choice, other_vector, pk_dict["n"], election.id, other_randomness
+        other_choice, other_vector, pk_dict["n"], election.id, other_randomness, nullifier=nullifier
     )
     assert ZKPBallotVerifier.verify_ballot_validity_proof(
-        other_proof, other_vector, pk_dict["n"], election.id
+        other_proof, other_vector, pk_dict["n"], election.id, nullifier=nullifier
     )
     mismatched = submission.model_copy(update={
         "encrypted_vector": other_vector, "zkp_proof": other_proof,
