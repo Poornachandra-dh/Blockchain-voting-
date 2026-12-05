@@ -98,7 +98,7 @@ def run_live_fabric_suite(output_path: Path):
         assert "Double voting" in str(e) or "DOUBLE_VOTING_ERROR" in str(e)
         print("  [PASS] Duplicate nullifier rejected on-chain (DOUBLE_VOTING_ERROR)")
 
-    # 2c. Ballot-stuffing [100,0,0,0] rejection on-chain
+    # 2c. Reject a ciphertext vector that differs from the credential proof commitment.
     nf2, _, zkp2, bp2, sig2 = make_ballot(pub_key, election_id, 0)
     stuffed_enc, _ = PaillierCrypto.encrypt_vector_with_randomness(pub_key, [100, 0, 0, 0])
     try:
@@ -107,8 +107,9 @@ def run_live_fabric_suite(output_path: Path):
         )
         raise AssertionError("Stuffed ballot [100,0,0,0] should have been rejected on-chain!")
     except Exception as e:
-        assert "ZKP_VERIFICATION_ERROR" in str(e)
-        print("  [PASS] Stuffed ballot [100,0,0,0] rejected on-chain (ZKP_VERIFICATION_ERROR)")
+        if "binding proof does not match the encrypted ballot" not in str(e):
+            raise
+        print("  [PASS] Modified ciphertext vector rejected by the ballot commitment check")
 
     # 2d. Forged Ed25519 credential signature rejection on-chain
     nf3, enc3, zkp3, bp3, _ = make_ballot(pub_key, election_id, 2)
@@ -210,13 +211,13 @@ def run_live_fabric_suite(output_path: Path):
     out = {
         "election_id": election_id,
         "command": "PYTHONPATH=backend ./backend/venv/bin/python3 backend/benchmarks/fabric_live_benchmark.py",
-        "chaincode_version": "voting_cc_2.4",
+        "chaincode_version": os.getenv("FABRIC_BENCHMARK_CHAINCODE_VERSION", "unspecified"),
         "worker_cap": 8,
         "batch_sizes": [1, 10, 25, 50],
         "on_chain_checks": {
             "valid_ballot_committed": True,
             "double_voting_rejected_on_chain": True,
-            "ballot_stuffing_rejected_on_chain": True,
+            "modified_ciphertext_vector_rejected_by_commitment_check": True,
             "forged_ed25519_rejected_on_chain": True,
             "swapped_dleq_rejected_on_chain": True,
             "finalize_tally_committed": True,
