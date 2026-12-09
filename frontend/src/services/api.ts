@@ -101,7 +101,42 @@ async function eligibilityRequest<T>(path: string, method = 'GET', data?: object
   return result;
 }
 
+export interface LedgerChannel {
+  channel: string;
+  height: number;
+  current_hash: string | null;
+  previous_hash: string | null;
+}
+
+export interface LedgerBlock {
+  number: number;
+  previous_hash: string | null;
+  data_hash: string | null;
+  transactions: Array<{
+    id: string | null;
+    type: string;
+    validation_code: number | null;
+    endorsers: string[];
+    timestamp: string | null;
+  }>;
+}
+
+async function readLedger<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(API_BASE + '/ledger' + path, { signal });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.detail || 'Could not read the Fabric ledger.');
+  return result;
+}
+
 export const api = {
+  ledgerChannel(signal?: AbortSignal) {
+    return readLedger<LedgerChannel>('', signal);
+  },
+
+  ledgerBlock(number: number, signal?: AbortSignal) {
+    return readLedger<LedgerBlock>('/blocks/' + number, signal);
+  },
+
   logout() {
     accessToken = null;
     if (typeof window !== 'undefined') localStorage.removeItem('auth_token');

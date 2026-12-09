@@ -4,6 +4,7 @@ import { LoginPage } from './components/LoginPage';
 import { VotingPortal } from './components/VotingPortal';
 import { api, Election } from './services/api';
 import { ElectionPanel } from './components/ElectionPanel';
+import { LedgerPage } from './components/LedgerPage';
 import { EligibilityQueue, Registration } from './components/Eligibility';
 import './portal.css';
 
@@ -11,7 +12,7 @@ export interface PortalUser { id: string; name: string; role: string }
 
 const navigation = [
   ['landing', 'Overview'], ['voting', 'Ballot'], ['results', 'Results'],
-  ['verifier', 'Verify receipt'], ['consortium', 'Election console'],
+  ['verifier', 'Verify receipt'], ['ledger', 'Ledger activity'], ['consortium', 'Election console'],
 ];
 
 export function electionStatus(status: Election['status']) {
@@ -81,6 +82,7 @@ export function App() {
       </header>
 
       <main id="portal-main" className="portal-main">
+        {page === 'ledger' && <LedgerPage />}
         {error && <p className="portal-notice" role="alert">The election service is unavailable. Check the backend connection.</p>}
         {!loaded && <p role="status">Loading elections…</p>}
         {loaded && !error && !election && <p className="portal-notice">No elections are available.</p>}

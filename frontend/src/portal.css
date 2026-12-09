@@ -121,3 +121,18 @@
   overflow-wrap: anywhere;
 }
 .portal-application p { color: var(--muted); }
+
+.portal-ledger { max-width: 860px; }
+.portal-ledger-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.portal-ledger-meta div { display: grid; gap: 3px; padding: 12px; border-radius: 8px; background: #edf6ef; overflow-wrap: anywhere; }
+.portal-ledger-meta small, .portal-ledger-toolbar small { color: var(--muted); }
+.portal-ledger-meta strong { font-size: clamp(14px, 2.5vw, 20px); }
+.portal-ledger-form { align-items: end; }
+.portal-ledger-form label { display: grid; gap: 4px; font-weight: 650; }
+.portal-ledger-form input { min-height: 43px; max-width: 140px; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; }
+.portal-ledger-toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.portal-ledger-toolbar h2 { font-size: 22px; font-weight: 750; }
+.portal-ledger-toolbar small { font-size: 13px; font-weight: 500; }
+.portal-ledger-transactions { display: grid; gap: 8px; }
+.portal-ledger-transactions summary span { color: var(--muted); margin-inline-start: 8px; font-size: 13px; }
+.portal-ledger-transactions .portal-ledger-valid { color: var(--brand); }
