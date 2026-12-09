@@ -29,6 +29,7 @@ export function App() {
   const [error, setError] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [lookup, setLookup] = useState('');
+  const [registrationAccountId, setRegistrationAccountId] = useState('');
   const [afterSignIn, setAfterSignIn] = useState('voting');
   const election = elections.find(item => item.id === electionId) ?? elections[0];
 
@@ -113,11 +114,13 @@ export function App() {
             </div>
           </section>
         </div>}
-        {page === 'login' && <LoginPage onLoginSuccess={account => {
+        {page === 'login' && <LoginPage initialAccountId={registrationAccountId} onLoginSuccess={account => {
+          setRegistrationAccountId('');
           setUser(account);
           setPage(['authority', 'admin'].includes(account.role) ? 'consortium' : afterSignIn);
         }} onCancel={() => setPage('landing')} onRegister={!user && registrationOpen ? () => setPage('register') : undefined} />}
-        {page === 'register' && election && <Registration key={election.id} election={election} onSignIn={() => {
+        {page === 'register' && election && <Registration key={election.id} election={election} onSignIn={accountId => {
+          setRegistrationAccountId(accountId ?? '');
           setAfterSignIn('voting');
           setPage('login');
         }} />}

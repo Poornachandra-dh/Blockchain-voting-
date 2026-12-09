@@ -7,10 +7,11 @@ interface LoginPageProps {
   onLoginSuccess: (user: PortalUser) => void;
   onCancel: () => void;
   onRegister?: () => void;
+  initialAccountId?: string;
 }
 
-export function LoginPage({ onLoginSuccess, onCancel, onRegister }: LoginPageProps) {
-  const [id, setId] = useState('');
+export function LoginPage({ onLoginSuccess, onCancel, onRegister, initialAccountId = '' }: LoginPageProps) {
+  const [id, setId] = useState(initialAccountId);
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -42,7 +43,7 @@ export function LoginPage({ onLoginSuccess, onCancel, onRegister }: LoginPagePro
       <button className="portal-text-button" type="button" onClick={onCancel} disabled={pending}><ArrowLeft size={16} /> Overview</button>
       <span className="portal-tile"><LockKeyhole size={24} /></span>
       <h1>Sign in</h1>
-      <p>Enter your election account details to continue.</p>
+      <p>Use the account ID shown after registration, including the CAMPUS- prefix for campus accounts.</p>
       <form onSubmit={submit} className="portal-form">
         <label>Account ID<input autoComplete="username" required value={id} onChange={event => setId(event.target.value)} disabled={pending} /></label>
         <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} disabled={pending} /></label>

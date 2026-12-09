@@ -3,7 +3,7 @@ import { api, Election, EligibilityRequest } from '../services/api';
 
 interface RegistrationProps {
   election: Election;
-  onSignIn: () => void;
+  onSignIn: (accountId?: string) => void;
 }
 
 export function Registration({ election, onSignIn }: RegistrationProps) {
@@ -41,7 +41,7 @@ export function Registration({ election, onSignIn }: RegistrationProps) {
     {account ? <>
       <p role="status">Your request is pending. Keep your account ID and sign in to check its status.</p>
       <div className="portal-receipt"><strong>Account ID</strong><code>{account}</code></div>
-      <button className="portal-button primary" onClick={onSignIn}>Sign in</button>
+      <button className="portal-button primary" onClick={() => onSignIn(account)}>Sign in</button>
     </> : <>
       <p>An election administrator checks your campus ID before you can vote.</p>
       <form className="portal-form" onSubmit={submit}>
@@ -50,7 +50,7 @@ export function Registration({ election, onSignIn }: RegistrationProps) {
         <label>Password <small>(at least 12 characters)</small><input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} disabled={pending} /></label>
         {error && <p role="alert" className="portal-notice danger">{error}</p>}
         <button className="portal-button primary" disabled={pending}>{pending ? 'Submitting…' : 'Request voting access'}</button>
-        <button className="portal-button secondary" type="button" onClick={onSignIn}>Already have an account? Sign in</button>
+        <button className="portal-button secondary" type="button" onClick={() => onSignIn()}>Already have an account? Sign in</button>
       </form>
     </>}
   </section>;
