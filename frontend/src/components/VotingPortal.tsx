@@ -9,9 +9,10 @@ interface VotingPortalProps {
   currentUser: PortalUser | null;
   onRequireLogin: () => void;
   onVerify: (id: string) => void;
+  onViewLedger: (id: string) => void;
 }
 
-export function VotingPortal({ election, currentUser, onRequireLogin, onVerify }: VotingPortalProps) {
+export function VotingPortal({ election, currentUser, onRequireLogin, onVerify, onViewLedger }: VotingPortalProps) {
   const [choice, setChoice] = useState<number | null>(null);
   const [review, setReview] = useState(false);
   const [progress, setProgress] = useState('');
@@ -130,8 +131,11 @@ export function VotingPortal({ election, currentUser, onRequireLogin, onVerify }
           <button className="portal-button secondary" onClick={() => void copyReceipt(receipt.tx_id)}><Copy size={16} /> Copy receipt ID</button>
           <button className="portal-button primary" onClick={() => onVerify(receipt.tx_id)}>Verify inclusion <ArrowRight size={16} /></button>
         </div>
+        {onChain && receipt.fabric_tx_id && <button className="portal-text-button"
+          onClick={() => receipt.fabric_tx_id && onViewLedger(receipt.fabric_tx_id)}>View on ledger <ArrowRight size={16} /></button>}
         <p role="status">{copyStatus}</p>
         <details><summary>Receipt details</summary><dl className="portal-proof">
+          {receipt.fabric_tx_id && <><dt>Fabric transaction ID</dt><dd>{receipt.fabric_tx_id}</dd></>}
           <dt>Election ID</dt><dd>{receipt.election_id}</dd>
           <dt>Nullifier</dt><dd>{receipt.nullifier}</dd>
           <dt>Merkle root at submission</dt><dd>{receipt.merkle_root}</dd>

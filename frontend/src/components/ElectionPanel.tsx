@@ -8,6 +8,7 @@ interface Props {
   authority: boolean;
   lookup: string;
   onSignIn: () => void;
+  onNextElection: (election: Election) => void;
 }
 
 async function bulletinRoot(leaves: string[]) {
@@ -25,11 +26,12 @@ async function bulletinRoot(leaves: string[]) {
   return level[0];
 }
 
-export function ElectionPanel({ election, mode, authority, lookup, onSignIn }: Props) {
+export function ElectionPanel({ election, mode, authority, lookup, onSignIn, onNextElection }: Props) {
   const [query, setQuery] = useState(lookup);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const [confirmNext, setConfirmNext] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [audit, setAudit] = useState<ElectionAuditReport | null>(null);
   const [result, setResult] = useState<Awaited<ReturnType<typeof api.getTally>>>(null);
@@ -109,6 +111,16 @@ export function ElectionPanel({ election, mode, authority, lookup, onSignIn }: P
       <div className="portal-receipt"><strong>{electionStatus(election.status)}</strong><span>{election.accepted_ballot_count} accepted ballots</span></div>
       <p>Two of the three Fabric organizations are required to endorse a voting transaction.</p>
       {!authority ? <button className="portal-button secondary" onClick={onSignIn}>Sign in as an election authority</button>
+        : ['TALLIED', 'VERIFIED'].includes(election.status)
+        ? confirmNext ? <div className="portal-notice">
+          <p>Open a fresh Fabric election with the same candidates. Voters will need approval for the new round.</p>
+          <div className="portal-actions">
+            <button className="portal-button secondary" disabled={pending} onClick={() => setConfirmNext(false)}>Cancel</button>
+            <button className="portal-button primary" disabled={pending} onClick={() => void run(async () => {
+              onNextElection(await api.startNextElection(election.id));
+            })}>{pending ? 'Opening election…' : 'Open next election'}</button>
+          </div>
+        </div> : <button className="portal-button primary" onClick={() => setConfirmNext(true)}>Start next election</button>
         : confirm ? <div className="portal-notice"><p>This closes voting in the application and starts tallying. Continue once voting is complete.</p>
           <div className="portal-actions"><button className="portal-button secondary" disabled={pending} onClick={() => setConfirm(false)}>Cancel</button>
             <button className="portal-button primary" disabled={pending || election.status !== 'VOTING' || election.accepted_ballot_count === 0} onClick={() => void run(async () => {

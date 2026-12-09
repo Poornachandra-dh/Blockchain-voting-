@@ -12,6 +12,7 @@ class BallotSubmission(BaseModel):
 
 
 class BallotReceipt(BaseModel):
+    fabric_tx_id: Optional[str] = None
     tx_id: str
     election_id: str
     nullifier: str

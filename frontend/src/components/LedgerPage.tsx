@@ -2,13 +2,13 @@ import { FormEvent, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Blocks, RefreshCw } from 'lucide-react';
 import { api, LedgerBlock, LedgerChannel } from '../services/api';
 
-export function LedgerPage() {
+export function LedgerPage({ transactionId }: { transactionId?: string }) {
   const [channel, setChannel] = useState<LedgerChannel | null>(null);
   const [block, setBlock] = useState<LedgerBlock | null>(null);
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState<{ number?: number }>({});
+  const [query, setQuery] = useState<{ number?: number; transactionId?: string }>({ transactionId });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -20,6 +20,12 @@ export function LedgerPage() {
         const current = await api.ledgerChannel(controller.signal);
         setChannel(current);
         if (!current.height) return;
+        if (query.transactionId) {
+          const containingBlock = await api.ledgerTransaction(query.transactionId, controller.signal);
+          setInput(String(containingBlock.number));
+          setBlock(containingBlock);
+          return;
+        }
         const number = query.number ?? current.height - 1;
         setInput(String(number));
         if (number >= current.height) throw new Error('This block is above the current ledger height.');
@@ -74,7 +80,7 @@ export function LedgerPage() {
       <div className="portal-ledger-transactions">{block.transactions.map((transaction, index) => {
         const code = transaction.validation_code;
         const label = code === null || code === 254 ? 'Validation unavailable' : code === 0 ? 'Valid' : 'Invalid (code ' + code + ')';
-        return <details className="portal-receipt" key={index}>
+        return <details className="portal-receipt" key={index} open={query.transactionId === transaction.id ? true : undefined}>
           <summary>{transaction.type} <span className={code === 0 ? 'portal-ledger-valid' : ''}>{label}</span></summary>
           <dl className="portal-proof">
             <dt>Fabric transaction ID</dt><dd>{transaction.id || 'Unavailable'}</dd>

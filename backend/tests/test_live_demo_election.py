@@ -31,6 +31,18 @@ def test_live_demo_initializes_fabric_with_matching_public_keys(monkeypatch):
     assert ledger[demo.id]["authority_pub_key"] == voter_service.get_authority_public_key_hex()
     assert ledger[demo.id]["candidates"] == [candidate.name for candidate in demo.candidates]
 
+    service = ElectionService()
+    first = service.list_elections()[0]
+    with pytest.raises(ValueError, match="finalized election"):
+        service.start_next_election(first.id)
+    service.get_election(first.id).status = "TALLIED"
+    second = service.start_next_election(first.id)
+    assert second.id != first.id
+    assert second.status == "VOTING"
+    assert service.get_election(second.id).requires_fabric
+    assert service.start_next_election(first.id).id == second.id
+    assert service.get_election(first.id).status == "TALLIED"
+
     monkeypatch.setattr(fabric_service, "query_election", lambda id: {**ledger[id], "public_key_n": "123"})
     with pytest.raises(RuntimeError, match="could not confirm"):
         ElectionService()

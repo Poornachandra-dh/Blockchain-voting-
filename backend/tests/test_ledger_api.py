@@ -9,8 +9,9 @@ from app.api.v1 import ledger
 
 def test_block_summary_reports_peer_status_and_filters_payload(monkeypatch):
     identity = base64.b64encode(b"\x0a\x07Org1MSP\x12\x0bcertificate").decode()
+    tx_id = "a" * 64
     tx = {"payload": {
-        "header": {"channel_header": {"type": 3, "tx_id": "transaction-example"}},
+        "header": {"channel_header": {"type": 3, "tx_id": tx_id}},
         "data": {"actions": [{"payload": {
             "chaincode_proposal_payload": {"input": {"chaincode_spec": {
                 "chaincode_id": {"name": "voting_cc"},
@@ -32,7 +33,9 @@ def test_block_summary_reports_peer_status_and_filters_payload(monkeypatch):
             return b'Blockchain info: {"height":623,"currentBlockHash":"current","previousBlockHash":"previous"}'
         if args[:3] == ("peer", "chaincode", "query"):
             assert "--hex" in args
-            assert json.loads(args[-1]) == {"Args": ["GetBlockByNumber", "votingchannel", "622"]}
+            operation, channel, identifier = json.loads(args[-1])["Args"]
+            assert channel == "votingchannel"
+            assert (operation, identifier) in {("GetBlockByNumber", "622"), ("GetBlockByTxID", tx_id)}
             return b"Query Result: 0102\n"
         assert args == ("configtxlator", "proto_decode", "--type", "common.Block")
         assert data == b"\x01\x02"
@@ -49,8 +52,9 @@ def test_block_summary_reports_peer_status_and_filters_payload(monkeypatch):
     assert summary["previous_hash"] == "previous"
     assert [item["validation_code"] for item in summary["transactions"]] == [0, 11]
     assert summary["transactions"][0] == {
-        "id": "transaction-example", "type": "CastBallot", "timestamp": None,
+        "id": tx_id, "type": "CastBallot", "timestamp": None,
         "validation_code": 0, "endorsers": ["Org1MSP", "Org2MSP"],
     }
     assert "dW5kaXNjbG9zZWQ=" not in response.text
     assert client.get("/ledger/blocks/-1").status_code == 422
+    assert client.get("/ledger/transactions/" + tx_id).json() == summary

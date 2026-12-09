@@ -4,6 +4,8 @@ from app.schemas.election import ElectionCreate, ElectionOut, ElectionStatus
 from app.crypto.paillier import PaillierCrypto
 from app.services.election_service import election_service
 from app.core.security import require_authority
+from app.api.v1.voters import require_configured_reviewer
+from subprocess import SubprocessError
 
 router = APIRouter(prefix="/elections", tags=["Elections"])
 
@@ -71,3 +73,12 @@ def encrypt_ballot_vector(election_id: str, candidate_index: int):
         "encrypted_vector": encrypted_vector
     }
 
+
+@router.post("/{election_id}/next", response_model=ElectionOut)
+def start_next_election(election_id: str, _: dict = Depends(require_configured_reviewer)):
+    try:
+        return election_service.start_next_election(election_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (RuntimeError, SubprocessError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Fabric could not open the next election. Check the Docker network.") from exc

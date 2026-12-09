@@ -32,6 +32,7 @@ export interface AnonymousCredential {
 }
 
 export interface BallotReceipt {
+  fabric_tx_id?: string | null;
   tx_id: string;
   election_id: string;
   nullifier: string;
@@ -158,6 +159,20 @@ export const api = {
     return eligibilityRequest<{ status: Eligibility }>(
       `applications/${encodeURIComponent(electionId)}/${encodeURIComponent(voterId)}`, 'PATCH', { decision },
     );
+  },
+
+  ledgerTransaction(id: string, signal?: AbortSignal) {
+    return readLedger<LedgerBlock>('/transactions/' + encodeURIComponent(id), signal);
+  },
+
+  async startNextElection(id: string): Promise<Election> {
+    const response = await fetch(API_BASE + '/elections/' + encodeURIComponent(id) + '/next', {
+      method: 'POST',
+      headers: accessToken ? { Authorization: 'Bearer ' + accessToken } : {},
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || 'Could not start the next election.');
+    return result;
   },
 
   async getElections(): Promise<Election[]> {

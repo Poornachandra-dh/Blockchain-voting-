@@ -5,6 +5,7 @@ Manages election lifecycles, key ceremonies, and consortium state.
 
 import os
 import uuid
+from threading import Lock
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 from app.crypto.paillier import PaillierCrypto
@@ -19,6 +20,7 @@ class ElectionRecord:
         self.description = description
         self.candidates = candidates
         self.status = ElectionStatus.SETUP
+        self.requires_fabric = False
         self.created_at = datetime.now(timezone.utc).isoformat()
         
         # Paillier 2048-bit public key + (2,3) Shamir shares of lambda over F_P (raw private key discarded)
@@ -62,6 +64,8 @@ class ElectionRecord:
 class ElectionService:
     def __init__(self):
         self._elections: Dict[str, ElectionRecord] = {}
+        self._successors: dict[str, str] = {}
+        self._successor_lock = Lock()
         self._init_default_election()
 
     def _init_default_election(self):
@@ -81,27 +85,7 @@ class ElectionService:
             candidates=candidates
         )
         if live_demo:
-            from app.services.fabric_service import fabric_service
-            from app.services.voter_service import voter_service
-
-            if not fabric_service.is_network_online():
-                raise RuntimeError("Start the Fabric consortium before launching the Votecrest live demo.")
-
-            key = PaillierCrypto.serialize_public_key(rec.public_key)
-            authority_key = voter_service.get_authority_public_key_hex()
-            fabric_service.init_election(
-                rec.id, rec.title, [candidate.name for candidate in rec.candidates],
-                key["n"], key["g"], authority_key,
-            )
-            active_election = fabric_service.query_election(rec.id)
-            if (
-                not active_election
-                or active_election.get("status") != "ACTIVE"
-                or active_election.get("public_key_n") != key["n"]
-                or active_election.get("public_key_g") != key["g"]
-                or active_election.get("authority_pub_key") != authority_key
-            ):
-                raise RuntimeError("Fabric could not confirm the new Votecrest demo election and its public keys.")
+            self._initialize_live_record(rec)
         rec.status = ElectionStatus.VOTING  # Open for immediate interactive voting
         self._elections[default_id] = rec
         if live_demo:
@@ -118,6 +102,54 @@ class ElectionService:
             )
         except Exception:
             pass
+
+    @staticmethod
+    def _initialize_live_record(rec: ElectionRecord) -> None:
+        from app.services.fabric_service import fabric_service
+        from app.services.voter_service import voter_service
+
+        if not fabric_service.is_network_online():
+            raise RuntimeError("Start the Fabric consortium before launching the Votecrest live demo.")
+
+        key = PaillierCrypto.serialize_public_key(rec.public_key)
+        authority_key = voter_service.get_authority_public_key_hex()
+        fabric_service.init_election(
+            rec.id, rec.title, [candidate.name for candidate in rec.candidates],
+            key["n"], key["g"], authority_key,
+        )
+        active_election = fabric_service.query_election(rec.id)
+        if (
+            not active_election
+            or active_election.get("status") != "ACTIVE"
+            or active_election.get("public_key_n") != key["n"]
+            or active_election.get("public_key_g") != key["g"]
+            or active_election.get("authority_pub_key") != authority_key
+        ):
+            raise RuntimeError("Fabric could not confirm the new Votecrest demo election and its public keys.")
+
+        rec.requires_fabric = True
+
+    def start_next_election(self, previous_id: str) -> ElectionOut:
+        """Open a successor to a finalized election and keep the original in this session."""
+        with self._successor_lock:
+            previous = self.get_election(previous_id)
+            if not previous or previous.status not in (ElectionStatus.TALLIED, ElectionStatus.VERIFIED):
+                raise ValueError("Select a finalized election before starting its successor.")
+            existing = self._successors.get(previous_id)
+            if existing:
+                return self._elections[existing].to_out_schema()
+
+            record = ElectionRecord(
+                f"election-demo-{uuid.uuid4().hex}",
+                f"{previous.title} · Next round",
+                previous.description,
+                previous.candidates,
+            )
+            self._initialize_live_record(record)
+            record.status = ElectionStatus.VOTING
+            self._elections[record.id] = record
+            self._successors[previous_id] = record.id
+            return record.to_out_schema()
 
     def create_election(self, data: ElectionCreate) -> ElectionOut:
         election_id = f"election-{uuid.uuid4().hex[:8]}"

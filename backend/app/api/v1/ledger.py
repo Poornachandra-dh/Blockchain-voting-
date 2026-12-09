@@ -94,20 +94,31 @@ def channel_summary():
 
 @router.get("/blocks/{number}")
 def block_summary(number: int = Path(ge=0, le=2**53 - 1)):
+    return query_block("GetBlockByNumber", str(number))
+
+
+@router.get("/transactions/{tx_id}")
+def transaction_block(tx_id: str = Path(pattern=r"^[0-9a-f]{64}$")):
+    return query_block("GetBlockByTxID", tx_id)
+
+
+def query_block(operation: str, identifier: str) -> dict:
     try:
-        args = json.dumps({"Args": ["GetBlockByNumber", fabric_service.channel_name, str(number)]})
+        args = json.dumps({"Args": [operation, fabric_service.channel_name, identifier]})
         output = read_cli("peer", "chaincode", "query", "-C", fabric_service.channel_name,
                           "-n", "qscc", "--hex", "-c", args)
         raw = bytes.fromhex(output.decode().strip().removeprefix("Query Result:").strip())
         block = json.loads(read_cli("configtxlator", "proto_decode", "--type", "common.Block", data=raw))
         summary = summarize_block(block)
-        if summary["number"] != number:
+        if operation == "GetBlockByNumber" and str(summary["number"]) != identifier:
             raise ValueError("Unexpected block number")
+        if operation == "GetBlockByTxID" and not any(tx["id"] == identifier for tx in summary["transactions"]):
+            raise ValueError("Unexpected transaction ID")
         return summary
     except subprocess.CalledProcessError as exc:
         message = (exc.stderr or b"").lower()
-        if b"block not found" in message or b"no such block" in message:
-            raise HTTPException(404, "That block was not found on the peer.") from exc
-        raise HTTPException(503, "Fabric could not return this block. Check the channel and block number.") from exc
+        if b"not found" in message or b"no such block" in message:
+            raise HTTPException(404, "The requested block or transaction was not found.") from exc
+        raise HTTPException(503, "Fabric could not return this block. Check the channel and block reference.") from exc
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError, binascii.Error) as exc:
         raise HTTPException(503, "The Fabric block could not be read.") from exc

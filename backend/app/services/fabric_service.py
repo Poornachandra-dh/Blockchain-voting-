@@ -7,6 +7,7 @@ using the configured Aegis CLI and Endorsement Policies.
 import json
 import logging
 import os
+import re
 import subprocess
 from typing import Dict, Any, Optional
 
@@ -105,7 +106,10 @@ class FabricService:
             if "DOUBLE_VOTING_ERROR" in err_msg:
                 raise ValueError(f"Fabric Consensus Rejection: Double voting detected! Nullifier '{nullifier}' already spent.")
             raise RuntimeError(f"Fabric CastBallot invocation failed: {err_msg}")
-        return {"status": "COMMITTED", "nullifier": nullifier}
+        output = (res.stdout or "") + (res.stderr or "")
+        match = re.search(r"txid\s*\[([0-9a-f]{64})\]\s+committed with status\s*\(VALID\)", output, re.IGNORECASE)
+        return {"status": "COMMITTED", "nullifier": nullifier,
+                "fabric_tx_id": match.group(1).lower() if match else None}
 
     def query_election(self, election_id: str) -> Optional[Dict[str, Any]]:
         """Queries election metadata from the world state."""

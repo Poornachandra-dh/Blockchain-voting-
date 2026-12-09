@@ -21,3 +21,16 @@ def test_finalize_tally_uses_dedicated_finalizer_msp(monkeypatch):
         arg.startswith("CORE_PEER_MSPCONFIGPATH=") and "Finalizer@org1.ec.gov/msp" in arg
         for arg in cmd
     )
+
+
+def test_cast_ballot_captures_transaction_id_from_valid_commit_event(monkeypatch):
+    tx_id = "b" * 64
+    def fake_run(cmd, **kwargs):
+        assert "--waitForEvent" in cmd
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout="", stderr=f"txid [{tx_id}] committed with status (VALID) at peer0.org1.ec.gov:7051"
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    receipt = FabricService().cast_ballot("el-1", "a" * 64, "[]", "{}", "{}", "00", "timestamp")
+    assert receipt["fabric_tx_id"] == tx_id

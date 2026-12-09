@@ -94,10 +94,11 @@ class VotingService:
             raise ValueError("Zero-Knowledge verification failed: Ballot does not satisfy 1-of-K selection proof.")
 
         # 5. Fabric 2-of-3 Consortium Endorsement Verification
+        fabric_transaction_id = None
         if fabric_service.is_network_online():
             timestamp_now = datetime.now(timezone.utc).isoformat()
             try:
-                fabric_service.cast_ballot(
+                result = fabric_service.cast_ballot(
                     election_id=submission.election_id,
                     nullifier=submission.nullifier,
                     encrypted_vector_json=json.dumps(submission.encrypted_vector),
@@ -106,6 +107,8 @@ class VotingService:
                     credential_sig_hex=submission.credential_signature,
                     timestamp=timestamp_now
                 )
+                if result:
+                    fabric_transaction_id = result.get("fabric_tx_id")
             except Exception as e:
                 if "binding proof does not match the encrypted ballot" in str(e):
                     metadata = fabric_service.query_election(election.id)
@@ -120,7 +123,7 @@ class VotingService:
                 "OBSERVER_ORG2:Peer0:ENDORSED_ON_CHAIN"
             ]
         else:
-            if os.getenv("VOTECREST_LIVE_DEMO") == "1" or os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
+            if getattr(election, "requires_fabric", False) or os.getenv("VOTECREST_LIVE_DEMO") == "1" or os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
                 raise RuntimeError("Fabric network unavailable: fail-closed mode rejects local ballot acceptance.")
             endorsements = [
                 "EC_ORG1:Peer0:DEMO_LOCAL_FALLBACK",
@@ -174,6 +177,7 @@ class VotingService:
 
         return BallotReceipt(
             tx_id=tx_id,
+            fabric_tx_id=fabric_transaction_id,
             election_id=submission.election_id,
             nullifier=submission.nullifier,
             block_number=ballot_record["block_number"],

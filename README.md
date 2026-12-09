@@ -512,6 +512,16 @@ backend starts another demo election. Keep it running through vote and tally.
 Campus accounts persist, and approvals are scoped to the election. Previously
 registered voters can sign in and request access to the new demo.
 
+After tallying, an administrator can select **Start next election** in
+**Election console** to open another round with the same candidates and
+fresh keys on Fabric. Use the election selector to revisit previous rounds
+during the same backend session. Election results and bulletin boards in
+the application are still held in memory.
+
+A new live ballot receipt offers **View on ledger** when the peer CLI
+returns a valid Fabric commit event with a transaction ID. That link opens
+the exact containing block in **Ledger activity**.
+
 ## Votecrest registration and approval demo
 
 Set a private reviewer password of at least 12 characters in the same terminal

@@ -107,7 +107,7 @@ class TallyService:
                     tally_results_json=json.dumps(final_totals),
                 )
             fabric_committed = True
-        elif os.getenv("VOTECREST_LIVE_DEMO") == "1" or os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
+        elif getattr(election, "requires_fabric", False) or os.getenv("VOTECREST_LIVE_DEMO") == "1" or os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
             raise RuntimeError("Fabric network unavailable: fail-closed mode rejects local-only tally finalization.")
 
         election.final_tally = final_totals

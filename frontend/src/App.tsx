@@ -30,6 +30,7 @@ export function App() {
   const [error, setError] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [lookup, setLookup] = useState('');
+  const [ledgerTx, setLedgerTx] = useState<string>();
   const [registrationAccountId, setRegistrationAccountId] = useState('');
   const [afterSignIn, setAfterSignIn] = useState('voting');
   const election = elections.find(item => item.id === electionId) ?? elections[0];
@@ -62,6 +63,7 @@ export function App() {
     if (destination === 'voting' && !user) setAfterSignIn('voting');
     setPage(destination === 'voting' && !user ? 'login' : destination);
     if (destination === 'verifier') setLookup('');
+    if (destination === 'ledger') setLedgerTx(undefined);
   }
 
   return (
@@ -82,7 +84,7 @@ export function App() {
       </header>
 
       <main id="portal-main" className="portal-main">
-        {page === 'ledger' && <LedgerPage />}
+        {page === 'ledger' && <LedgerPage key={ledgerTx ?? 'latest'} transactionId={ledgerTx} />}
         {error && <p className="portal-notice" role="alert">The election service is unavailable. Check the backend connection.</p>}
         {!loaded && <p role="status">Loading elections…</p>}
         {loaded && !error && !election && <p className="portal-notice">No elections are available.</p>}
@@ -128,9 +130,14 @@ export function App() {
         }} />}
         {election && page === 'consortium' && authority &&
           <EligibilityQueue key={election.id + ':' + user?.id} election={election} />}
-        {election && page === 'voting' && <VotingPortal key={election.id + ':' + user?.id} election={election} currentUser={user} onRequireLogin={() => setPage('login')} onVerify={id => { setLookup(id); setPage('verifier'); }} />}
+        {election && page === 'voting' && <VotingPortal key={election.id + ':' + user?.id} election={election} currentUser={user} onRequireLogin={() => setPage('login')} onVerify={id => { setLookup(id); setPage('verifier'); }} onViewLedger={id => { setLedgerTx(id); setPage('ledger'); }} />}
         {election && ['results', 'verifier', 'consortium'].includes(page) &&
-          <ElectionPanel key={election.id + ':' + page} election={election} mode={page} authority={authority} lookup={lookup} onSignIn={() => { setAfterSignIn('consortium'); setPage('login'); }} />}
+          <ElectionPanel key={election.id + ':' + page} election={election} mode={page} authority={authority} lookup={lookup}
+            onNextElection={next => {
+              setElections(items => items.some(item => item.id === next.id) ? items : [...items, next]);
+              setElectionId(next.id);
+              setLookup('');
+            }} onSignIn={() => { setAfterSignIn('consortium'); setPage('login'); }} />}
       </main>
       <footer className="portal-footer"><span>Votecrest</span><span>PES College of Engineering, Mandya · Research demonstration</span></footer>
     </div>
