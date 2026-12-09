@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import subprocess
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Path
 
@@ -16,7 +17,7 @@ VOTING_OPERATIONS = {"InitElection", "CastBallot", "FinalizeTally"}
 ENDORSERS = ("Org1MSP", "Org2MSP", "Org3MSP")
 
 
-def read_cli(*arguments: str, data: bytes | None = None) -> bytes:
+def read_cli(*arguments: str, data: Optional[bytes] = None) -> bytes:
     command = ["docker", "exec"]
     if data is not None:
         command.append("-i")
