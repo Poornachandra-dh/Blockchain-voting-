@@ -5,13 +5,14 @@ import { VotingPortal } from './components/VotingPortal';
 import { api, Election } from './services/api';
 import { ElectionPanel } from './components/ElectionPanel';
 import { LedgerPage } from './components/LedgerPage';
+import { SimulationPage } from './components/SimulationPage';
 import { EligibilityQueue, Registration } from './components/Eligibility';
 import './portal.css';
 
 export interface PortalUser { id: string; name: string; role: string }
 
 const navigation = [
-  ['landing', 'Overview'], ['voting', 'Ballot'], ['results', 'Results'],
+  ['landing', 'Overview'], ['simulation', 'Walkthrough'], ['voting', 'Ballot'], ['results', 'Results'],
   ['verifier', 'Verify receipt'], ['ledger', 'Ledger activity'], ['consortium', 'Election console'],
 ];
 
@@ -84,11 +85,12 @@ export function App() {
       </header>
 
       <main id="portal-main" className="portal-main">
+        {page === 'simulation' && <SimulationPage onOpenLedger={() => navigate('ledger')} />}
         {page === 'ledger' && <LedgerPage key={ledgerTx ?? 'latest'} transactionId={ledgerTx} />}
-        {error && <p className="portal-notice" role="alert">The election service is unavailable. Check the backend connection.</p>}
-        {!loaded && <p role="status">Loading elections…</p>}
-        {loaded && !error && !election && <p className="portal-notice">No elections are available.</p>}
-        {!!elections.length && elections.length > 1 && <label className="portal-switch">Election
+        {page !== 'simulation' && error && <p className="portal-notice" role="alert">The election service is unavailable. Check the backend connection.</p>}
+        {page !== 'simulation' && !loaded && <p role="status">Loading elections…</p>}
+        {page !== 'simulation' && loaded && !error && !election && <p className="portal-notice">No elections are available.</p>}
+        {page !== 'simulation' && !!elections.length && elections.length > 1 && <label className="portal-switch">Election
           <select value={election?.id} onChange={event => { setElectionId(event.target.value); setLookup(''); }}>
             {elections.map(item => <option key={item.id} value={item.id}>{item.title} ({item.id})</option>)}
           </select>
