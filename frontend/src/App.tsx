@@ -1,138 +1,120 @@
-import React, { useState, useEffect } from 'react';
-import { Navbar } from './components/Navbar';
-import { LandingPage } from './components/LandingPage';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Building2, CircleCheck, ClipboardCheck, LockKeyhole, ShieldCheck, Vote } from 'lucide-react';
 import { LoginPage } from './components/LoginPage';
 import { VotingPortal } from './components/VotingPortal';
-import { ConsortiumPage } from './components/ConsortiumPage';
-import { ResultsPage } from './components/ResultsPage';
-import { VerifierPage } from './components/VerifierPage';
 import { api, Election } from './services/api';
-import { Shield } from 'lucide-react';
+import { ElectionPanel } from './components/ElectionPanel';
+import './portal.css';
+
+export interface PortalUser { id: string; name: string; role: string }
+
+const navigation = [
+  ['landing', 'Overview'], ['voting', 'Ballot'], ['results', 'Results'],
+  ['verifier', 'Verify receipt'], ['consortium', 'Election console'],
+];
+
+export function electionStatus(status: Election['status']) {
+  if (status === 'VOTING') return 'Voting open';
+  if (status === 'VERIFIED' || status === 'TALLIED') return 'Results published';
+  if (status === 'CLOSED') return 'Voting closed';
+  return status === 'REGISTRATION' ? 'Registration open' : 'Preparing election';
+}
 
 export function App() {
-  const [currentPage, setCurrentPage] = useState<string>('landing');
-  const [currentUser, setCurrentUser] = useState<any | null>(null);
-  const [election, setElection] = useState<Election | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const fetchElection = async () => {
-    try {
-      const elections = await api.getElections();
-      if (elections.length > 0) {
-        setElection(elections[0]);
-      }
-    } catch (e) {
-      console.error("Backend connection error:", e);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [page, setPage] = useState('landing');
+  const [user, setUser] = useState<PortalUser | null>(null);
+  const [elections, setElections] = useState<Election[]>([]);
+  const [electionId, setElectionId] = useState('');
+  const [error, setError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [lookup, setLookup] = useState('');
+  const [afterSignIn, setAfterSignIn] = useState('voting');
+  const election = elections.find(item => item.id === electionId) ?? elections[0];
 
   useEffect(() => {
-    fetchElection();
-    const interval = setInterval(fetchElection, 3000);
-    return () => clearInterval(interval);
+    api.logout();
+    let active = true;
+    async function refresh() {
+      try {
+        const data = await api.getElections();
+        if (active) { setElections(data); setError(false); }
+      } catch {
+        if (active) setError(true);
+      } finally {
+        if (active) setLoaded(true);
+      }
+    }
+    void refresh();
+    const interval = window.setInterval(refresh, 5000);
+    return () => { active = false; window.clearInterval(interval); };
   }, []);
 
-  const handleLoginSuccess = (user: any) => {
-    setCurrentUser(user);
-    setCurrentPage('voting');
-  };
+  const action = election?.status === 'VOTING'
+    ? ['voting', user ? 'Open your ballot' : 'Sign in to vote']
+    : ['results', 'View results'];
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    setCurrentPage('landing');
-  };
-
-  if (loading || !election) {
-    return (
-      <div className="min-h-screen bg-[#09090b] flex flex-col items-center justify-center space-y-3">
-        <div className="w-10 h-10 rounded-xl bg-white/[0.05] border border-white/[0.1] flex items-center justify-center text-blue-500 animate-pulse">
-          <Shield className="w-5 h-5" />
-        </div>
-        <p className="text-xs font-mono text-zinc-400 tracking-wider">
-          Connecting to Hyperledger Fabric Consortium...
-        </p>
-      </div>
-    );
+  function navigate(destination: string) {
+    if (destination === 'voting' && !user) setAfterSignIn('voting');
+    setPage(destination === 'voting' && !user ? 'login' : destination);
+    if (destination === 'verifier') setLookup('');
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#09090b] text-[#f4f4f5] enterprise-grid">
-      <div className="fixed inset-0 hero-glow pointer-events-none z-0"></div>
+    <div className="portal">
+      <a className="portal-skip" href="#portal-main">Skip to content</a>
+      <header className="portal-header">
+        <div className="portal-header-inner">
+          <button className="portal-brand" onClick={() => setPage('landing')}>
+            <span className="portal-brand-icon"><ShieldCheck size={22} /></span>
+            <span>Votecrest<small>PES College of Engineering</small></span>
+          </button>
+          <nav aria-label="Main navigation">
+            {navigation.map(([id, label]) => <button key={id} aria-current={page === id || (page === 'login' && id === 'voting') ? 'page' : undefined} onClick={() => navigate(id)}>{label}</button>)}
+          </nav>
+          {user ? <button className="portal-button secondary" onClick={() => { api.logout(); setUser(null); setLookup(''); setPage('landing'); }}>Sign out</button>
+            : <button className="portal-button secondary" onClick={() => { setAfterSignIn('voting'); setPage('login'); }}>Sign in <ArrowRight size={15} /></button>}
+        </div>
+      </header>
 
-      <div className="relative z-10 flex flex-col min-h-screen">
-        <Navbar
-          currentPage={currentPage}
-          setCurrentPage={setCurrentPage}
-          currentUser={currentUser}
-          onLogout={handleLogout}
-        />
-
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {currentPage === 'landing' && (
-            <LandingPage
-              election={election}
-              onNavigate={(page) => setCurrentPage(page)}
-            />
-          )}
-
-          {currentPage === 'login' && (
-            <LoginPage
-              onLoginSuccess={handleLoginSuccess}
-              onCancel={() => setCurrentPage('landing')}
-            />
-          )}
-
-          {currentPage === 'voting' && (
-            <VotingPortal
-              election={election}
-              currentUser={currentUser}
-              onBallotCast={fetchElection}
-              onRequireLogin={() => setCurrentPage('login')}
-            />
-          )}
-
-          {currentPage === 'consortium' && (
-            <ConsortiumPage
-              election={election}
-              onTallyExecuted={fetchElection}
-              onNavigateToResults={() => setCurrentPage('results')}
-            />
-          )}
-
-          {currentPage === 'results' && (
-            <ResultsPage
-              election={election}
-              onNavigateToConsortium={() => setCurrentPage('consortium')}
-            />
-          )}
-
-          {currentPage === 'verifier' && (
-            <VerifierPage election={election} />
-          )}
-        </main>
-
-        {/* Minimalist Enterprise Footer */}
-        <footer className="w-full border-t border-white/[0.06] bg-[#09090b] py-12 px-4 sm:px-6 lg:px-8 mt-auto">
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-display font-semibold text-sm text-white">AegisVote</span>
-                <span className="text-[10px] font-mono text-zinc-500">Academic Specification 2026–27</span>
+      <main id="portal-main" className="portal-main">
+        {error && <p className="portal-notice" role="alert">The election service is unavailable. Check the backend connection.</p>}
+        {!loaded && <p role="status">Loading elections…</p>}
+        {loaded && !error && !election && <p className="portal-notice">No elections are available.</p>}
+        {!!elections.length && elections.length > 1 && <label className="portal-switch">Election
+          <select value={election?.id} onChange={event => { setElectionId(event.target.value); setLookup(''); }}>
+            {elections.map(item => <option key={item.id} value={item.id}>{item.title} ({item.id})</option>)}
+          </select>
+        </label>}
+        {page === 'landing' && <div className="portal-overview">
+          <section className="portal-hero">
+            <div className="portal-hero-copy">
+              {election && <span className={'portal-status ' + (election.status === 'VOTING' ? 'open' : '')}><span />{electionStatus(election.status)}</span>}
+              <h1>Campus elections</h1>
+              <p>{election?.title ?? 'PES College of Engineering'}</p>
+              <div className="portal-actions">
+                {election && <button className="portal-button primary" onClick={() => navigate(action[0])}>{action[1]} <ArrowRight size={17} /></button>}
+                <button className="portal-button hero-secondary" onClick={() => navigate('verifier')}>Verify a receipt</button>
               </div>
-              <p className="text-xs text-zinc-500 mt-1 max-w-md">
-                Department of Information Science & Engineering, PES College of Engineering, Mandya.
-              </p>
             </div>
-
-            <div className="font-mono text-xs text-zinc-400 space-y-1 text-left md:text-right">
-              <div>Research: Poorna Chandra DH • Vikas B • Darshan C • Karthik S</div>
-              <div className="text-zinc-500 text-[11px]">Supervisor: Dr. Rakshith N</div>
+            <div className="portal-hero-art" aria-hidden="true">
+              <div className="portal-art-ballot"><span><Vote size={41} strokeWidth={1.3} /></span><i /><i /><i /><CircleCheck className="portal-art-check" size={46} strokeWidth={1.5} /></div>
             </div>
-          </div>
-        </footer>
-      </div>
+          </section>
+          <section className="portal-guide">
+            <h2>How voting works</h2>
+            <div className="portal-guide-grid">
+              <article><Building2 /><h3>Sign in</h3><p>Use your voter account to request a credential for this election.</p></article>
+              <article><LockKeyhole /><h3>Review and cast</h3><p>Choose one candidate. Your browser encrypts your ballot before sending it.</p></article>
+              <article><ClipboardCheck /><h3>Check your receipt</h3><p>Save your receipt ID and look it up on the election bulletin board.</p></article>
+            </div>
+          </section>
+        </div>}
+        {page === 'login' && <LoginPage onLoginSuccess={account => { setUser(account); setPage(afterSignIn); }} onCancel={() => setPage('landing')} />}
+        {election && page === 'voting' && <VotingPortal key={election.id + ':' + user?.id} election={election} currentUser={user} onRequireLogin={() => setPage('login')} onVerify={id => { setLookup(id); setPage('verifier'); }} />}
+        {election && ['results', 'verifier', 'consortium'].includes(page) &&
+          <ElectionPanel key={election.id + ':' + page} election={election} mode={page} authority={user?.role === 'authority' || user?.role === 'admin'} lookup={lookup} onSignIn={() => { setAfterSignIn('consortium'); setPage('login'); }} />}
+      </main>
+      <footer className="portal-footer"><span>Votecrest</span><span>PES College of Engineering, Mandya · Research demonstration</span></footer>
     </div>
   );
 }

@@ -22,7 +22,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ election, onNavigate }
         </h1>
 
         <p className="text-base sm:text-lg text-zinc-400 max-w-2xl mx-auto mb-10 leading-relaxed font-normal">
-          AegisVote replaces blind administrative trust with mathematical certainty. Powered by a 3-organization Hyperledger Fabric consortium, credential-bound nullifiers, and Paillier homomorphic tallying.
+          Votecrest replaces blind administrative trust with mathematical certainty. Powered by a 3-organization Hyperledger Fabric consortium, credential-bound nullifiers, and Paillier homomorphic tallying.
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16">

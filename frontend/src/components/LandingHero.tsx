@@ -43,7 +43,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
 
           {/* Subheadline */}
           <p className="font-body text-base sm:text-lg text-muted max-w-2xl mb-10 leading-relaxed font-normal">
-            AegisVote powers institutional onchain elections with zero-knowledge ballot proofs, Paillier homomorphic tallying, and Hyperledger Fabric multi-peer consensus.
+            Votecrest powers institutional onchain elections with zero-knowledge ballot proofs, Paillier homomorphic tallying, and Hyperledger Fabric multi-peer consensus.
           </p>
 
           {/* Dual CTAs */}
@@ -109,7 +109,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
                 Sub-50ms Endorsement. Zero Trust.
               </h3>
               <p className="font-body text-sm text-muted max-w-xl leading-relaxed mb-6">
-                Connect once to the AegisVote gateway and coordinate across all three consortium peers — automatic Merkle leaf inclusion, zero-knowledge constraint evaluation, and zero third-party telemetry leakage.
+                Connect once to the Votecrest gateway and coordinate across all three consortium peers — automatic Merkle leaf inclusion, zero-knowledge constraint evaluation, and zero third-party telemetry leakage.
               </p>
 
               {/* Code Editor Frame */}
@@ -265,7 +265,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
             Four cryptographic pillars. One unified protocol.
           </h2>
           <p className="font-body text-base text-muted max-w-2xl leading-relaxed">
-            Cast, verify, encrypt, and audit from a single modular architecture. AegisVote eliminates the fragility of closed voting black boxes through open mathematics.
+            Cast, verify, encrypt, and audit from a single modular architecture. Votecrest eliminates the fragility of closed voting black boxes through open mathematics.
           </p>
         </div>
 

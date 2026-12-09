@@ -110,7 +110,7 @@ export const ChaosSimulator: React.FC<ChaosSimulatorProps> = ({ election }) => {
               Planted Fault & Security Simulation Lab
             </h1>
             <p className="font-body text-xs text-muted max-w-xl leading-relaxed">
-              Directly implements Section 4.4 and Table 4.2 of the project report. Test AegisVote&apos;s mathematical resilience against duplicate voting, corrupted blocks, forged ZKPs, and rogue authorities.
+              Directly implements Section 4.4 and Table 4.2 of the project report. Test Votecrest&apos;s mathematical resilience against duplicate voting, corrupted blocks, forged ZKPs, and rogue authorities.
             </p>
           </div>
 

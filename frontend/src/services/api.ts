@@ -72,7 +72,14 @@ export interface ElectionAuditReport {
   audit_notes: string[];
 }
 
+let accessToken: string | null = null;
+
 export const api = {
+  logout() {
+    accessToken = null;
+    if (typeof window !== 'undefined') localStorage.removeItem('auth_token');
+  },
+
   async getElections(): Promise<Election[]> {
     const res = await fetch(`${API_BASE}/elections`);
     if (!res.ok) throw new Error('Failed to fetch elections');
@@ -85,25 +92,27 @@ export const api = {
     return res.json();
   },
 
-  async loginVoter(voter_id: string, password: string) {
+  async loginVoter(voter_id: string, password: string, signal?: AbortSignal) {
     const res = await fetch(`${API_BASE}/voters/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ voter_id, password })
+      body: JSON.stringify({ voter_id, password }),
+      signal
     });
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || 'Login failed');
     }
     const data = await res.json();
+    signal?.throwIfAborted();
     if (typeof window !== 'undefined' && data.access_token) {
-      localStorage.setItem('auth_token', data.access_token);
+      accessToken = data.access_token;
     }
     return data;
   },
 
   async requestCredential(voter_id: string, election_id: string, identity_commitment: string): Promise<AnonymousCredential> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token = accessToken;
     const res = await fetch(`${API_BASE}/voters/credential`, {
       method: 'POST',
       headers: {
@@ -139,7 +148,7 @@ export const api = {
   },
 
   async executeTally(election_id: string) {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token = accessToken;
     const res = await fetch(`${API_BASE}/tally/${election_id}/execute`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {}
@@ -209,7 +218,7 @@ export const api = {
   },
 
   async resetElection(election_id: string): Promise<Election> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token = accessToken;
     const res = await fetch(`${API_BASE}/elections/${election_id}/reset`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {}
@@ -230,7 +239,7 @@ export const api = {
   },
 
   async updateElectionStatus(election_id: string, status: string): Promise<Election> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token = accessToken;
     const res = await fetch(`${API_BASE}/elections/${election_id}/status?new_status=${status}`, {
       method: 'PATCH',
       headers: token ? { Authorization: `Bearer ${token}` } : {}

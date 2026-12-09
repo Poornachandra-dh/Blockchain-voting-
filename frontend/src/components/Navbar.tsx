@@ -35,7 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <span className="font-display font-semibold text-sm tracking-tight text-white">
-              AegisVote
+              Votecrest
             </span>
             <span className="text-[10px] font-mono text-zinc-500 border border-zinc-800 rounded px-1.5 py-0.5">
               Consortium
