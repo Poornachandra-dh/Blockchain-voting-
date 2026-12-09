@@ -494,6 +494,32 @@ chmod +x start_mac.sh
 
 ---
 
+## Votecrest registration and approval demo
+
+Set a private reviewer password of at least 12 characters in the same terminal
+that starts the backend. The shared demo password cannot open the approval queue.
+
+```bash
+read -s VOTING_ADMIN_PASSWORD
+export VOTING_ADMIN_PASSWORD
+bash start_mac.sh
+```
+
+1. On the overview page, choose **Create voter account** and use a synthetic
+   campus ID. Save the generated account ID and sign in to see **Pending approval**.
+2. Sign in as **ADMIN-EC-01** with your configured password in another browser
+   profile. In **Election console**, check the request against your voter
+   roll and confirm **Approve** or **Reject**.
+3. The pending voter page refreshes automatically. Approval makes the
+   ballot available when voting is open, and the server checks approval again
+   before issuing a credential.
+
+Accounts and decisions persist in the local credential SQLite database.
+Decisions are scoped to one election and record the reviewer and timestamp.
+The demo allows logged approvals while voting is open. Review closes when
+the application closes the election. Campus identity checks are manual.
+The existing seeded voter accounts remain eligible for live benchmarks.
+
 ## 🗳️ Web Application User Journey (10 Stages)
 
 ### 1. Voter Authentication & Credential Issuance

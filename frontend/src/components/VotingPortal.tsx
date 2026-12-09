@@ -1,7 +1,7 @@
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { ArrowRight, CircleCheck, Copy, LockKeyhole } from 'lucide-react';
 import type { PortalUser } from '../App';
-import { Election, BallotReceipt, api } from '../services/api';
+import { Election, BallotReceipt, Eligibility, api } from '../services/api';
 import { ClientCrypto } from '../services/crypto';
 
 interface VotingPortalProps {
@@ -19,7 +19,35 @@ export function VotingPortal({ election, currentUser, onRequireLogin, onVerify }
   const [error, setError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const busy = useRef(false);
+  const [eligibility, setEligibility] = useState<Eligibility | null>(null);
+  const [eligibilityError, setEligibilityError] = useState('');
+  const [requesting, setRequesting] = useState(false);
   const votingOpen = election.status === 'VOTING';
+
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'voter') return;
+    let active = true;
+    async function refresh() {
+      try {
+        const answer = await api.eligibility(election.id);
+        if (active) { setEligibility(answer.status); setEligibilityError(''); }
+      } catch (cause) {
+        if (active) setEligibilityError(cause instanceof Error ? cause.message : 'Could not check eligibility.');
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [currentUser, election.id]);
+
+  async function requestEligibility() {
+    if (requesting) return;
+    setRequesting(true);
+    setEligibilityError('');
+    try { setEligibility((await api.eligibility(election.id, 'POST')).status); }
+    catch (cause) { setEligibilityError(cause instanceof Error ? cause.message : 'Could not submit your request.'); }
+    finally { setRequesting(false); }
+  }
 
   function handleReview(event: FormEvent) {
     event.preventDefault();
@@ -27,7 +55,7 @@ export function VotingPortal({ election, currentUser, onRequireLogin, onVerify }
   }
 
   async function cast() {
-    if (busy.current || choice === null || !review || !votingOpen || !currentUser || receipt) return;
+    if (eligibility !== 'approved' || busy.current || choice === null || !review || !votingOpen || !currentUser || receipt) return;
     busy.current = true;
     setError('');
     setProgress('Checking your election credential…');
@@ -65,6 +93,30 @@ export function VotingPortal({ election, currentUser, onRequireLogin, onVerify }
   }
 
   if (!currentUser) return <section className="portal-panel"><h1>Sign in to vote</h1><button className="portal-button primary" onClick={onRequireLogin}>Sign in</button></section>;
+
+  if (currentUser.role !== 'voter') {
+    return <section className="portal-panel"><h1>Voter ballot</h1><p>Sign in with a voter account to cast a ballot.</p></section>;
+  }
+
+  if (eligibility !== 'approved') {
+    const heading = eligibility === 'pending' ? 'Pending approval'
+      : eligibility === 'rejected' ? 'Request declined'
+      : eligibility === 'not_requested' ? 'Request voting access' : 'Checking eligibility';
+    return <section className="portal-panel portal-ballot">
+      <p className="portal-context">{election.title}</p>
+      <h1>{heading}</h1>
+      {eligibility === 'pending' && <p role="status">An election administrator must approve your request before you can vote. This page updates automatically.</p>}
+      {eligibility === 'rejected' && <p>Contact the election administrator if you have questions about this decision.</p>}
+      {eligibility === 'not_requested' && currentUser.id.startsWith('CAMPUS-') && <>
+        <p>Submit your campus account for review in this election.</p>
+        <button className="portal-button primary" onClick={() => void requestEligibility()}
+          disabled={requesting || !['VOTING', 'REGISTRATION'].includes(election.status)}>
+          {requesting ? 'Submitting…' : 'Submit eligibility request'}
+        </button>
+      </>}
+      {eligibilityError && <p role="alert" className="portal-notice danger">{eligibilityError}</p>}
+    </section>;
+  }
 
   if (receipt) {
     const onChain = receipt.endorsements.filter(value => value.endsWith(':ENDORSED_ON_CHAIN')).length >= 2;

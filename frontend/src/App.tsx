@@ -4,6 +4,7 @@ import { LoginPage } from './components/LoginPage';
 import { VotingPortal } from './components/VotingPortal';
 import { api, Election } from './services/api';
 import { ElectionPanel } from './components/ElectionPanel';
+import { EligibilityQueue, Registration } from './components/Eligibility';
 import './portal.css';
 
 export interface PortalUser { id: string; name: string; role: string }
@@ -49,6 +50,8 @@ export function App() {
     return () => { active = false; window.clearInterval(interval); };
   }, []);
 
+  const authority = user?.role === 'authority' || user?.role === 'admin';
+  const registrationOpen = election?.status === 'VOTING' || election?.status === 'REGISTRATION';
   const action = election?.status === 'VOTING'
     ? ['voting', user ? 'Open your ballot' : 'Sign in to vote']
     : ['results', 'View results'];
@@ -92,7 +95,8 @@ export function App() {
               <h1>Campus elections</h1>
               <p>{election?.title ?? 'PES College of Engineering'}</p>
               <div className="portal-actions">
-                {election && <button className="portal-button primary" onClick={() => navigate(action[0])}>{action[1]} <ArrowRight size={17} /></button>}
+                {election && <button className="portal-button primary" onClick={() => navigate(authority ? 'consortium' : action[0])}>{authority ? 'Election console' : action[1]} <ArrowRight size={17} /></button>}
+                {!user && registrationOpen && <button className="portal-button hero-secondary" onClick={() => setPage('register')}>Create voter account</button>}
                 <button className="portal-button hero-secondary" onClick={() => navigate('verifier')}>Verify a receipt</button>
               </div>
             </div>
@@ -109,10 +113,19 @@ export function App() {
             </div>
           </section>
         </div>}
-        {page === 'login' && <LoginPage onLoginSuccess={account => { setUser(account); setPage(afterSignIn); }} onCancel={() => setPage('landing')} />}
+        {page === 'login' && <LoginPage onLoginSuccess={account => {
+          setUser(account);
+          setPage(['authority', 'admin'].includes(account.role) ? 'consortium' : afterSignIn);
+        }} onCancel={() => setPage('landing')} onRegister={!user && registrationOpen ? () => setPage('register') : undefined} />}
+        {page === 'register' && election && <Registration key={election.id} election={election} onSignIn={() => {
+          setAfterSignIn('voting');
+          setPage('login');
+        }} />}
+        {election && page === 'consortium' && authority &&
+          <EligibilityQueue key={election.id + ':' + user?.id} election={election} />}
         {election && page === 'voting' && <VotingPortal key={election.id + ':' + user?.id} election={election} currentUser={user} onRequireLogin={() => setPage('login')} onVerify={id => { setLookup(id); setPage('verifier'); }} />}
         {election && ['results', 'verifier', 'consortium'].includes(page) &&
-          <ElectionPanel key={election.id + ':' + page} election={election} mode={page} authority={user?.role === 'authority' || user?.role === 'admin'} lookup={lookup} onSignIn={() => { setAfterSignIn('consortium'); setPage('login'); }} />}
+          <ElectionPanel key={election.id + ':' + page} election={election} mode={page} authority={authority} lookup={lookup} onSignIn={() => { setAfterSignIn('consortium'); setPage('login'); }} />}
       </main>
       <footer className="portal-footer"><span>Votecrest</span><span>PES College of Engineering, Mandya · Research demonstration</span></footer>
     </div>

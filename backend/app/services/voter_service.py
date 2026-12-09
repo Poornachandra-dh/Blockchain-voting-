@@ -10,7 +10,7 @@ from cryptography.exceptions import InvalidSignature
 from app.crypto.nullifier import NullifierEngine
 from app.services.credential_store import CredentialStore
 from app.core.security import get_password_hash, verify_password
-from app.schemas.voter import VoterRegister, AnonymousCredentialOut
+from app.schemas.voter import VoterRegister, VoterApplication, AnonymousCredentialOut
 from app.services.supabase_service import supabase_service
 
 
@@ -72,11 +72,13 @@ class VoterService:
             full_name="Election Commission Officer",
             national_id="IND-EC-ADMIN-001",
             district="Mandya",
-            password_hash=get_password_hash("admin123"),
+            password_hash=get_password_hash(os.getenv("VOTING_ADMIN_PASSWORD") or "admin123"),
             role="authority",
         )
 
     def register_voter(self, data: VoterRegister) -> VoterEntity:
+        if data.voter_id.upper().startswith("CAMPUS-"):
+            raise ValueError("Use the election application form for campus accounts.")
         if data.voter_id in self._voters:
             raise ValueError(f"Voter ID '{data.voter_id}' is already registered on the electoral roll.")
         
@@ -90,9 +92,39 @@ class VoterService:
         self._voters[data.voter_id] = entity
         return entity
 
+    def register_applicant(self, data: VoterApplication) -> str:
+        voter_id = f"CAMPUS-{data.campus_id.upper()}"
+        name = data.full_name.strip()
+        if len(name) < 2:
+            raise ValueError("Enter your full name.")
+        self._credential_store.register_applicant(voter_id, name, get_password_hash(data.password), data.election_id)
+        return voter_id
+
+    def eligibility_status(self, voter_id: str, election_id: str) -> str:
+        if voter_id in self._eligible_voter_ids:
+            return "approved"
+        return self._credential_store.eligibility(voter_id, election_id)
+
+    def request_eligibility(self, voter_id: str, election_id: str) -> str:
+        if not self._credential_store.applicant(voter_id):
+            raise ValueError("A campus account is required to submit an eligibility request.")
+        self._credential_store.request_eligibility(voter_id, election_id)
+        return self.eligibility_status(voter_id, election_id)
+
+    def eligibility_requests(self, election_id: str) -> list[dict]:
+        return self._credential_store.list_requests(election_id)
+
+    def decide_eligibility(self, election_id: str, voter_id: str, reviewer: str, decision: str) -> bool:
+        return self._credential_store.decide(election_id, voter_id, reviewer, decision)
+
     def authenticate_voter(self, voter_id: str, plain_password: str) -> Optional[VoterEntity]:
         # Keep synthetic roll credentials separate from externally authenticated accounts.
-        if voter_id in self._eligible_voter_ids:
+        if voter_id.upper().startswith("CAMPUS-"):
+            account = self._credential_store.applicant(voter_id.upper())
+            if account and verify_password(plain_password, account[1]):
+                return VoterEntity(voter_id.upper(), account[0], voter_id.upper(), "Campus", account[1])
+            return None
+        if voter_id in self._eligible_voter_ids or voter_id == "ADMIN-EC-01":
             voter = self._voters[voter_id]
             return voter if verify_password(plain_password, voter.password_hash) else None
 
@@ -126,8 +158,8 @@ class VoterService:
         identity_commitment: str
     ) -> AnonymousCredentialOut:
         """Issue or replay the credential for an approved account and election key."""
-        if voter_id not in self._eligible_voter_ids:
-            raise ValueError("Voter account is not eligible on the synthetic electoral roll.")
+        if self.eligibility_status(voter_id, election_id) != "approved":
+            raise ValueError("Voter account is not eligible for this election.")
 
         if not 1 <= len(identity_commitment) <= 512:
             raise ValueError("Invalid credential public key.")

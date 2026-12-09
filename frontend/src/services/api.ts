@@ -72,12 +72,57 @@ export interface ElectionAuditReport {
   audit_notes: string[];
 }
 
+export type Eligibility = 'not_requested' | 'pending' | 'approved' | 'rejected';
+
+export interface EligibilityRequest {
+  voter_id: string;
+  full_name: string;
+  status: Exclude<Eligibility, 'not_requested'>;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+}
+
 let accessToken: string | null = null;
+
+async function eligibilityRequest<T>(path: string, method = 'GET', data?: object): Promise<T> {
+  const response = await fetch(`${API_BASE}/voters/${path}`, {
+    method,
+    headers: {
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(data ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof result.detail === 'string' ? result.detail : 'Check the form and try again.');
+  }
+  return result;
+}
 
 export const api = {
   logout() {
     accessToken = null;
     if (typeof window !== 'undefined') localStorage.removeItem('auth_token');
+  },
+
+  registerApplication(data: { election_id: string; campus_id: string; full_name: string; password: string }) {
+    return eligibilityRequest<{ voter_id: string; status: Eligibility }>('applications', 'POST', data);
+  },
+
+  eligibility(electionId: string, method = 'GET') {
+    return eligibilityRequest<{ status: Eligibility }>(`eligibility/${encodeURIComponent(electionId)}`, method);
+  },
+
+  listApplications(electionId: string) {
+    return eligibilityRequest<EligibilityRequest[]>(`applications/${encodeURIComponent(electionId)}`);
+  },
+
+  decideApplication(electionId: string, voterId: string, decision: 'approved' | 'rejected') {
+    return eligibilityRequest<{ status: Eligibility }>(
+      `applications/${encodeURIComponent(electionId)}/${encodeURIComponent(voterId)}`, 'PATCH', { decision },
+    );
   },
 
   async getElections(): Promise<Election[]> {

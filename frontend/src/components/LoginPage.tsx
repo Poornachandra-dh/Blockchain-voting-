@@ -6,9 +6,10 @@ import { api } from '../services/api';
 interface LoginPageProps {
   onLoginSuccess: (user: PortalUser) => void;
   onCancel: () => void;
+  onRegister?: () => void;
 }
 
-export function LoginPage({ onLoginSuccess, onCancel }: LoginPageProps) {
+export function LoginPage({ onLoginSuccess, onCancel, onRegister }: LoginPageProps) {
   const [id, setId] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
@@ -48,6 +49,7 @@ export function LoginPage({ onLoginSuccess, onCancel }: LoginPageProps) {
         {error && <p className="portal-notice danger" role="alert">{error}</p>}
         <button className="portal-button primary" disabled={pending}>{pending ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} /></button>
       </form>
+      {onRegister && <button className="portal-button secondary" onClick={onRegister} disabled={pending}>Create voter account</button>}
     </section>
   );
 }

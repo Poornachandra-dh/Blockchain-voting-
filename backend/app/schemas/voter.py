@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Literal
 
 
 class VoterRegister(BaseModel):
@@ -29,3 +29,14 @@ class AnonymousCredentialOut(BaseModel):
     authority_signature: str
     issued_at: str
     status: str = "VALID"
+
+
+class VoterApplication(BaseModel):
+    election_id: str
+    campus_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9-]+$")
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class EligibilityDecision(BaseModel):
+    decision: Literal["approved", "rejected"]
