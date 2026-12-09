@@ -24,7 +24,15 @@ export function electionStatus(status: Election['status']) {
 }
 
 export function App() {
-  const [page, setPage] = useState('landing');
+  const view = new URLSearchParams(window.location.search).get('view');
+  if (view === 'presenter') {
+    return <main className="portal presenter-window"><SimulationPage presenter /></main>;
+  }
+  return <ElectionApp initialPage={view === 'ledger' ? 'ledger' : 'landing'} />;
+}
+
+function ElectionApp({ initialPage }: { initialPage: string }) {
+  const [page, setPage] = useState(initialPage);
   const [user, setUser] = useState<PortalUser | null>(null);
   const [elections, setElections] = useState<Election[]>([]);
   const [electionId, setElectionId] = useState('');

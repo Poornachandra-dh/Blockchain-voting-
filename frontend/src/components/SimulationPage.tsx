@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight, BadgeCheck, Blocks, Building2, Check, ClipboardCheck, Database, KeyRound, Layers, LockKeyhole, RotateCcw, ShieldCheck, Vote } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Blocks, Building2, Check, ClipboardCheck, Database, ExternalLink, KeyRound, Layers, LockKeyhole, Maximize, Minimize, RotateCcw, ShieldCheck, Vote } from 'lucide-react';
 
 const steps = [
   {
@@ -87,24 +87,77 @@ const steps = [
 const candidates = ['Candidate A', 'Candidate B'];
 const blockHashes = ['d721…5ea8', 'b942…aec7'];
 
-export function SimulationPage({ onOpenLedger }: { onOpenLedger: () => void }) {
+export function SimulationPage({ onOpenLedger, presenter = false }: {
+  onOpenLedger?: () => void;
+  presenter?: boolean;
+}) {
   const [index, setIndex] = useState(0);
   const [choice, setChoice] = useState(0);
   const [showRetry, setShowRetry] = useState(false);
   const step = steps[index];
   const StepIcon = step.icon;
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenHint, setFullscreenHint] = useState('');
+
+  useEffect(() => {
+    if (!presenter) return;
+    function handleKey(event: KeyboardEvent) {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented ||
+          (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const delta = event.key === 'ArrowRight' ? 1 : -1;
+        setIndex(current => Math.max(0, Math.min(steps.length - 1, current + delta)));
+      }
+    }
+    function trackFullscreen() {
+      setFullscreen(Boolean(document.fullscreenElement));
+    }
+    window.addEventListener('keydown', handleKey);
+    document.addEventListener('fullscreenchange', trackFullscreen);
+    trackFullscreen();
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      document.removeEventListener('fullscreenchange', trackFullscreen);
+    };
+  }, [presenter]);
+
+  async function toggleFullscreen() {
+    try {
+      setFullscreenHint('');
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      setFullscreenHint('Use your browser’s fullscreen command.');
+    }
+  }
+
 
   return (
-    <div className="sim">
+    <div className={presenter ? "sim sim-presenter" : "sim"}>
       <header className="sim-header">
         <div>
           <p className="sim-label">Interactive simulation</p>
           <h1>Follow a vote</h1>
           <p>Walk through a sample election from registration to the published tally.</p>
         </div>
-        <button className="portal-button hero-secondary" onClick={onOpenLedger}><Blocks size={17} /> Open live ledger</button>
+        <div className="portal-actions">
+          {presenter ? <>
+            <a className="portal-button hero-secondary" href="?view=ledger" target="_blank" rel="noopener noreferrer"><Blocks size={17} /> Open live ledger</a>
+            <button className="portal-button hero-secondary" onClick={() => void toggleFullscreen()}>
+              {fullscreen ? <Minimize size={17} /> : <Maximize size={17} />} {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            </button>
+          </> : <>
+            <button className="portal-button hero-secondary" onClick={onOpenLedger}><Blocks size={17} /> Open live ledger</button>
+            <a className="portal-button hero-secondary" href="?view=presenter" target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Open presenter view</a>
+          </>}
+        </div>
       </header>
 
+      {presenter && <p className="sim-presenter-hint">
+        Use <kbd>←</kbd> and <kbd>→</kbd> to change steps. The diagram uses sample data.
+        {fullscreenHint && <span role="status"> {fullscreenHint}</span>}
+      </p>}
       <div className="sim-layout">
         <nav className="sim-nav" aria-label="Simulation steps">
           <ol>{steps.map((item, number) => <li key={item.title}>
@@ -126,6 +179,7 @@ export function SimulationPage({ onOpenLedger }: { onOpenLedger: () => void }) {
             </div>
             <span className="sim-step-count">Step {index + 1} of {steps.length}</span>
           </div>
+          <div key={index} className="sim-step-content">
           <p className="sim-intro">{step.intro}</p>
           {index < 3 && <div className="sim-example sim-diagram">
             <div><small>{['Administrator', 'Campus account', 'Voter browser'][index]}</small>
@@ -178,10 +232,13 @@ export function SimulationPage({ onOpenLedger }: { onOpenLedger: () => void }) {
             {step.checks.map(([title, detail]) => <div key={title}><dt>{title}</dt><dd>{detail}</dd></div>)}
           </dl>
           <div className="sim-outcome"><Vote size={19} aria-hidden="true" /><p>{step.outcome}</p></div>
+          </div>
           <div className="sim-controls">
             <button className="portal-button secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}><ArrowLeft size={16} /> Back</button>
             {index < steps.length - 1
               ? <button className="portal-button primary" onClick={() => setIndex(index + 1)}>Next step <ArrowRight size={16} /></button>
+              : presenter
+              ? <a className="portal-button primary" href="?view=ledger" target="_blank" rel="noopener noreferrer">Inspect live blocks <ArrowRight size={16} /></a>
               : <button className="portal-button primary" onClick={onOpenLedger}>Inspect live blocks <ArrowRight size={16} /></button>}
           </div>
         </section>

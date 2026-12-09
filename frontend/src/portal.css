@@ -183,3 +183,22 @@
 @media (max-width: 470px) {
   .sim-checks, .sim-peers { grid-template-columns: 1fr; }
 }
+
+.sim-step-content { display: grid; gap: 17px; }
+.presenter-window { padding: clamp(12px, 3vw, 38px); }
+.sim-presenter { width: min(100%, 1420px); margin-inline: auto; }
+.sim-presenter .sim-header { padding-block: 22px; }
+.sim-presenter .sim-step-count { font-size: 14px; }
+.sim-presenter .sim-intro { font-size: clamp(16px, 2vw, 21px); }
+.sim-presenter .sim-checks dd { font-size: 15px; }
+.sim-presenter .sim-diagram > div { flex: 1 1 160px; padding: 16px; }
+.sim-presenter-hint { color: var(--muted); }
+.sim-presenter-hint kbd { padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: white; }
+@keyframes sim-flow-in {
+  from { opacity: .45; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sim-step-content { animation: sim-flow-in 260ms ease-out both; }
+  .sim-step-content .sim-diagram > div:last-child { animation: sim-flow-in 350ms 120ms ease-out both; }
+}
