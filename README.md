@@ -494,6 +494,24 @@ chmod +x start_mac.sh
 
 ---
 
+## Start a fresh live Votecrest demo
+
+With the Fabric consortium running and the current voting chaincode committed,
+use a dedicated demo election. Stop the previous application process first.
+
+```bash
+read -s VOTING_ADMIN_PASSWORD
+export VOTING_ADMIN_PASSWORD
+VOTECREST_LIVE_DEMO=1 bash start_mac.sh
+```
+
+The backend creates a new election ID on Fabric using the same encryption and
+issuer keys it uses in the app. Startup requires Fabric to confirm those keys.
+The launcher disables backend auto-reload in this mode because restarting the
+backend starts another demo election. Keep it running through vote and tally.
+Campus accounts persist, and approvals are scoped to the election. Previously
+registered voters can sign in and request access to the new demo.
+
 ## Votecrest registration and approval demo
 
 Set a private reviewer password of at least 12 characters in the same terminal

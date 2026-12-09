@@ -107,13 +107,20 @@ class VotingService:
                     timestamp=timestamp_now
                 )
             except Exception as e:
-                raise ValueError(f"Blockchain Consensus Error: {e}")
+                if "binding proof does not match the encrypted ballot" in str(e):
+                    metadata = fabric_service.query_election(election.id)
+                    if metadata and metadata.get("public_key_n") != pk_serialized["n"]:
+                        raise ValueError(
+                            "The app and Fabric have different encryption keys for this election. "
+                            "Ask the election administrator to start a fresh live demo election."
+                        ) from e
+                raise ValueError(f"Blockchain Consensus Error: {e}") from e
             endorsements = [
                 "EC_ORG1:Peer0:ENDORSED_ON_CHAIN",
                 "OBSERVER_ORG2:Peer0:ENDORSED_ON_CHAIN"
             ]
         else:
-            if os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
+            if os.getenv("VOTECREST_LIVE_DEMO") == "1" or os.getenv("REQUIRE_FABRIC", "false").lower() == "true":
                 raise RuntimeError("Fabric network unavailable: fail-closed mode rejects local ballot acceptance.")
             endorsements = [
                 "EC_ORG1:Peer0:DEMO_LOCAL_FALLBACK",

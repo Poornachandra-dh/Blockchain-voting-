@@ -3,6 +3,7 @@ AegisVote Election Service
 Manages election lifecycles, key ceremonies, and consortium state.
 """
 
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
@@ -65,7 +66,8 @@ class ElectionService:
 
     def _init_default_election(self):
         """Creates an initial demo election so the system is ready immediately."""
-        default_id = "election-pesce-2026"
+        live_demo = os.getenv("VOTECREST_LIVE_DEMO") == "1"
+        default_id = f"election-demo-{uuid.uuid4().hex}" if live_demo else "election-pesce-2026"
         candidates = [
             Candidate(id=0, name="Dr. A. Sharma", party="Progressive Alliance", avatar="/avatars/cand1.png"),
             Candidate(id=1, name="Prof. B. Rao", party="Tech & Integrity Forum", avatar="/avatars/cand2.png"),
@@ -74,12 +76,36 @@ class ElectionService:
         ]
         rec = ElectionRecord(
             election_id=default_id,
-            title="PESCE Annual Consortium Election 2026",
+            title="Votecrest Live Demo" if live_demo else "PESCE Annual Consortium Election 2026",
             description="Privacy-Preserving & Verifiable Student Senate Remote Ballot on Hyperledger Fabric",
             candidates=candidates
         )
+        if live_demo:
+            from app.services.fabric_service import fabric_service
+            from app.services.voter_service import voter_service
+
+            if not fabric_service.is_network_online():
+                raise RuntimeError("Start the Fabric consortium before launching the Votecrest live demo.")
+
+            key = PaillierCrypto.serialize_public_key(rec.public_key)
+            authority_key = voter_service.get_authority_public_key_hex()
+            fabric_service.init_election(
+                rec.id, rec.title, [candidate.name for candidate in rec.candidates],
+                key["n"], key["g"], authority_key,
+            )
+            active_election = fabric_service.query_election(rec.id)
+            if (
+                not active_election
+                or active_election.get("status") != "ACTIVE"
+                or active_election.get("public_key_n") != key["n"]
+                or active_election.get("public_key_g") != key["g"]
+                or active_election.get("authority_pub_key") != authority_key
+            ):
+                raise RuntimeError("Fabric could not confirm the new Votecrest demo election and its public keys.")
         rec.status = ElectionStatus.VOTING  # Open for immediate interactive voting
         self._elections[default_id] = rec
+        if live_demo:
+            return
 
         try:
             from app.services.supabase_service import supabase_service
