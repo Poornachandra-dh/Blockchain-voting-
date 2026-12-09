@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import hashlib
 import json
 import subprocess
 from typing import Optional
@@ -42,6 +43,25 @@ def endorser_organizations(endorsements: list[dict]) -> list[str]:
     return sorted(organizations)
 
 
+def der_element(tag: int, value: bytes) -> bytes:
+    size = len(value)
+    if size < 128:
+        return bytes([tag, size]) + value
+    length = size.to_bytes((size.bit_length() + 7) // 8, "big")
+    return bytes([tag, 0x80 | len(length)]) + length + value
+
+
+def block_header_hash(header: dict) -> str:
+    """Match Fabric's SHA-256 of the DER-encoded BlockHeader."""
+    number = int(header["number"])
+    encoded_number = number.to_bytes((number.bit_length() + 8) // 8, "big")
+    previous = base64.b64decode(header.get("previous_hash") or "", validate=True)
+    data = base64.b64decode(header["data_hash"], validate=True)
+    fields = der_element(0x02, encoded_number) + der_element(0x04, previous) + der_element(0x04, data)
+    digest = hashlib.sha256(der_element(0x30, fields)).digest()
+    return base64.b64encode(digest).decode("ascii")
+
+
 def summarize_block(block: dict) -> dict:
     header = block["header"]
     entries = block["data"]["data"]
@@ -71,6 +91,7 @@ def summarize_block(block: dict) -> dict:
         })
     return {
         "number": int(header["number"]),
+        "block_hash": block_header_hash(header),
         "previous_hash": header.get("previous_hash"),
         "data_hash": header.get("data_hash"),
         "transactions": transactions,

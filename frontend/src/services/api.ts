@@ -111,6 +111,7 @@ export interface LedgerChannel {
 
 export interface LedgerBlock {
   number: number;
+  block_hash: string;
   previous_hash: string | null;
   data_hash: string | null;
   transactions: Array<{

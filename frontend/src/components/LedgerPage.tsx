@@ -53,7 +53,7 @@ export function LedgerPage({ transactionId }: { transactionId?: string }) {
     <p>Inspect transactions and validation codes reported by the Fabric peer.</p>
     {channel && <div className="portal-ledger-meta">
       <div><small>Channel</small><strong>{channel.channel}</strong></div>
-      <div><small>Ledger height</small><strong>{channel.height.toLocaleString()}</strong></div>
+      <div><small>Channel blocks</small><strong>{channel.height.toLocaleString()}</strong></div>
       <div><small>Latest block</small><strong>{channel.height ? channel.height - 1 : '—'}</strong></div>
     </div>}
     <form className="portal-actions portal-ledger-form" onSubmit={inspect}>
@@ -74,6 +74,7 @@ export function LedgerPage({ transactionId }: { transactionId?: string }) {
         </div>
       </div>
       <dl className="portal-proof">
+        <dt>This block’s hash</dt><dd>{block.block_hash}</dd>
         <dt>Previous block hash</dt><dd>{block.previous_hash || 'Genesis block'}</dd>
         <dt>Transaction data hash</dt><dd>{block.data_hash || 'Unavailable'}</dd>
       </dl>

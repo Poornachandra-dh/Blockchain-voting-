@@ -23,7 +23,7 @@ def test_block_summary_reports_peer_status_and_filters_payload(monkeypatch):
         }}]},
     }}
     decoded = {
-        "header": {"number": "622", "previous_hash": "previous", "data_hash": "data"},
+        "header": {"number": "622", "previous_hash": "aiUhYPJWvlx4tLizc7qHjHtuJk4mQD5uoW0EhTFvZMo=", "data_hash": "YJqUT8k6+6I3vh1vBicaEdUo0bpqX9slF05YQ9Cjhpo="},
         "data": {"data": [tx, tx]},
         "metadata": {"metadata": [None, None, base64.b64encode(bytes([0, 11])).decode()]},
     }
@@ -49,7 +49,8 @@ def test_block_summary_reports_peer_status_and_filters_payload(monkeypatch):
     response = client.get("/ledger/blocks/622")
     assert response.status_code == 200
     summary = response.json()
-    assert summary["previous_hash"] == "previous"
+    assert summary["previous_hash"] == decoded["header"]["previous_hash"]
+    assert summary["block_hash"] == "2JeispnwVw/d2RB1WaU7PZG5O2l/rav9M13vJZ3YzGU="
     assert [item["validation_code"] for item in summary["transactions"]] == [0, 11]
     assert summary["transactions"][0] == {
         "id": tx_id, "type": "CastBallot", "timestamp": None,
